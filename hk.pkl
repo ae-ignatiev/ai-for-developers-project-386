@@ -1,0 +1,58 @@
+amends "hk:/Config.pkl"
+
+fail_fast = false
+
+// Structured commands preserve filenames containing spaces or shell characters.
+local fast = new Mapping<String, Step> {
+    ["markdown"] {
+        glob = List("**/*.md", "**/*.markdown")
+        check = new Command {
+            argv = List("rumdl", "check", "--no-cache", "--deny-config-warnings", "{{files}}")
+        }
+    }
+    ["workflows"] {
+        glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
+        check = new Command {
+            argv = List("jactionlint", "--strict-exit", "{{files}}")
+        }
+    }
+    ["agent-instructions"] {
+        glob = List("**/AGENTS.md", "**/CLAUDE.md", "**/SKILL.md")
+        check = new Command {
+            argv = List("agnix", "--strict", "--ignore-inline-suppressions", "{{files}}")
+        }
+    }
+}
+
+local all = (fast) {
+    // Scan tracked working-tree files as well as history: uncommitted changes count.
+    ["secrets-files"] {
+        check = new Command {
+            argv = List("betterleaks", "dir", "--redact", "--no-banner", "--ignore-gitleaks-allow", "{{files}}")
+        }
+    }
+    ["secrets-history"] {
+        check = "betterleaks git --redact --no-banner --ignore-gitleaks-allow --log-opts=--all ."
+    }
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = false
+        stage = false
+        stash = "git"
+        steps = (fast) {
+            ["secrets-staged"] {
+                check = "betterleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow ."
+            }
+        }
+    }
+    ["pre-push"] {
+        steps {
+            ["check"] { check = "mise run check" }
+        }
+    }
+    ["check"] {
+        steps = all
+    }
+}
