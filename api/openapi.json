@@ -1,0 +1,73 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Регистратура",
+    "version": "0.0.0",
+    "description": "Minimal application bootstrap. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output."
+  },
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Application availability checks"
+    }
+  ],
+  "paths": {
+    "/api/healthz": {
+      "get": {
+        "operationId": "health",
+        "summary": "Check that the application is running",
+        "description": "Returns the health of the running application; no external dependencies are checked.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ],
+            "description": "The application process is responding.",
+            "example": "ok"
+          }
+        },
+        "description": "Health of the application process, without external dependency checks.",
+        "example": {
+          "status": "ok"
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Same origin as the frontend",
+      "variables": {}
+    }
+  ]
+}

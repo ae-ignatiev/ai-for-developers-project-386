@@ -10,6 +10,50 @@
 разных типов. Следующая встреча может начинаться в момент окончания предыдущей.
 Правила действуют и для двух запросов, пришедших одновременно.
 
+## Запуск технического каркаса
+
+Пока реализован только технический каркас, не M0: React-страница проверяет
+`GET /api/healthz`; сервер отвечает `200` и JSON `{"status":"ok"}`.
+Календаря, записи, хранения и авторизации ещё нет. shadcn/ui и Tailwind CSS
+отложены до появления интерфейса, которому нужны компоненты.
+
+Нужны Git, Bash, [mise](https://mise.jdx.dev/getting-started.html) и работающий
+Docker Engine. mise должен быть доступен в `PATH`; версии Go, Node.js
+и инструментов закреплены в `mise.toml`. Docker daemon устанавливается отдельно.
+
+```sh
+mise trust
+mise install
+mise run setup
+mise run dev
+```
+
+Dev-страница: <http://127.0.0.1:5173>, Go API: <http://127.0.0.1:8080>.
+Vite проксирует `/api` в Go. Остановка команды завершает оба процесса.
+Изменения Go требуют перезапуска `dev`; frontend обновляется через Vite.
+
+Production-сборка и запуск без Docker:
+
+```sh
+mise run build
+mise run start
+```
+
+Приложение доступно на <http://127.0.0.1:8080>. Переменная `PORT` меняет
+порт production-сервера; dev-режим использует фиксированный порт 8080.
+
+Сборка и запуск контейнера:
+
+```sh
+mise run docker-build
+docker run --rm -p 127.0.0.1:8080:8080 registratura:local
+```
+
+`mise run generate` обновляет контракт и TypeScript-типы.
+`mise run check` запускает все проверки, включая тесты Go и реальный Docker
+smoke-тест. Требуются доступ к сети для баз уязвимостей и работающий Docker.
+Подробности: [Quality gates](docs/quality-gates.md).
+
 ## Milestones
 
 - M0 - MVP

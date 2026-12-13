@@ -7,6 +7,9 @@
 ## Required checks
 
 - Run `mise run check` before completing a change; every check must pass.
+- Generate `api/openapi.json` and `web/src/api.generated.ts` from
+  `api/main.tsp` with `mise run generate`; never edit the outputs by hand.
+  Add both outputs to Git so the generation-drift check can verify them.
 - `.github/workflows/hexlet-check.yml` is generated and owned by Hexlet.
   Leave it unchanged; its upstream instructions forbid editing it.
 - Keep lint rules enabled. Exceptions require a human decision, a specific

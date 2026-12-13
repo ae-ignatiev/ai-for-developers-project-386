@@ -1,0 +1,33 @@
+{
+  "name": "registratura",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "bash scripts/generate.sh",
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite --host 127.0.0.1",
+    "lint": "oxlint --deny-warnings web/src vite.config.ts scripts/http-smoke.mjs",
+    "format:check": "oxfmt --check package.json tsconfig.json vite.config.ts .oxlintrc.json .oxfmtrc.json web scripts/http-smoke.mjs",
+    "typespec:check": "tsp format --check api/main.tsp"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@typespec/compiler": "1.19.0",
+    "@typespec/http": "1.19.0",
+    "@typespec/openapi": "1.19.0",
+    "@typespec/openapi3": "1.19.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "openapi-typescript": "7.13.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.2"
+  }
+}

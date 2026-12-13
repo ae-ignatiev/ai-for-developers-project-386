@@ -22,6 +22,30 @@ local fast = new Mapping<String, Step> {
             argv = List("agnix", "--strict", "--ignore-inline-suppressions", "{{files}}")
         }
     }
+    ["shell"] {
+        glob = List("scripts/*.sh")
+        check = new Command { argv = List("shellcheck", "{{files}}") }
+    }
+    ["dockerfile"] {
+        glob = List("Dockerfile")
+        check = new Command {
+            argv = List("hadolint", "--failure-threshold", "style", "--disable-ignore-pragma", "{{files}}")
+        }
+    }
+    ["frontend-lint"] {
+        glob = List("web/src/**/*.tsx", "web/src/**/*.ts", "vite.config.ts", "scripts/*.mjs")
+        exclude = List("web/src/api.generated.ts")
+        check = new Command { argv = List("oxlint", "--deny-warnings", "{{files}}") }
+    }
+    ["frontend-format"] {
+        glob = List("package.json", "tsconfig.json", ".oxlintrc.json", ".oxfmtrc.json", "vite.config.ts", "web/**/*.html", "web/src/**/*.tsx", "web/src/**/*.ts", "scripts/*.mjs")
+        exclude = List("web/src/api.generated.ts")
+        check = new Command { argv = List("oxfmt", "--check", "{{files}}") }
+    }
+    ["typespec-format"] {
+        glob = List("api/*.tsp")
+        check = new Command { argv = List("tsp", "format", "--check", "{{files}}") }
+    }
 }
 
 local all = (fast) {
@@ -33,6 +57,26 @@ local all = (fast) {
     }
     ["secrets-history"] {
         check = "betterleaks git --redact --no-banner --ignore-gitleaks-allow --log-opts=--all ."
+    }
+    ["contract"] {
+        check = "bash scripts/check-generated.sh && vacuum lint --fail-severity warn api/openapi.json"
+    }
+    ["frontend-build"] {
+        check = "npm run lint && npm run format:check && npm run typespec:check && npm run build"
+    }
+    ["go"] {
+        depends = List("frontend-build")
+        check = "go mod tidy -diff && golangci-lint config verify && golangci-lint run --issues-exit-code=1 ./... && go test -race ./..."
+    }
+    ["go-vulnerabilities"] {
+        depends = List("frontend-build")
+        check = "govulncheck ./..."
+    }
+    ["npm-vulnerabilities"] {
+        check = "osv-scanner scan source -L package-lock.json"
+    }
+    ["docker-smoke"] {
+        check = "bash scripts/docker-smoke.sh"
     }
 }
 
