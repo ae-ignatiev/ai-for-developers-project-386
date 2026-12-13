@@ -2,3 +2,4 @@ node_modules/
 internal/webui/dist/
 build/
 .rumdl_cache/
+opencode.json
