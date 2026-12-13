@@ -1,6 +1,6 @@
 # Triage labels
 
-Use the role name verbatim on the implementation ticket's `Status:` line.
+Use the role name verbatim as the GitHub issue label.
 
 - `needs-triage`: a maintainer needs to evaluate the ticket.
 - `needs-info`: waiting for more information from the reporter.

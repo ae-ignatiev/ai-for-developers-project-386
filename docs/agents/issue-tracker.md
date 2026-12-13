@@ -1,27 +1,32 @@
-# Issue tracker: local Markdown
+# Issue tracker: GitHub
 
-Keep each feature in `.scratch/<feature-slug>/`.
+Publish specs and tickets as GitHub issues in
+`ae-ignatiev/ai-for-developers-project-386`. Before filing the first issue
+in a session, verify the target with `gh repo view --json nameWithOwner`.
 
-- Publish the feature spec as `spec.md`.
-- Publish each implementation ticket as `issues/NN-<slug>.md`, numbered from
-  `01` within the feature. Use one file per ticket.
-- Record triage state near the top, for example `Status: needs-triage`.
-  See [triage labels](triage-labels.md) for the accepted values.
-- Append discussion under `## Comments` to preserve the ticket's history.
-- Fetch a ticket by path, or by feature and number. If a number matches
-  multiple features, ask which feature the user means.
+- Create an issue with `gh issue create --title "..." --body-file -`.
+- Fetch a ticket with `gh issue view <number> --json number,title,body,labels,comments`.
+- Find open tickets with `gh issue list --state open`; filter with `--label`.
+- Apply or remove [triage labels](triage-labels.md) with `gh issue edit`.
+- Record discussion with `gh issue comment`. When closing a ticket, post
+  the reason before running `gh issue close`.
+
+Link implementation tickets to their spec as sub-issues. Record blockers
+with GitHub issue dependencies. If these features are unavailable, put
+`Part of #<parent>` and `Blocked by: #<number>` at the top of the ticket
+body. A ticket is unblocked when every blocker is closed.
+
+**PRs as a request surface: no.**
 
 ## Wayfinding
 
-For a wayfinding effort, keep `map.md` in the effort directory with sections
-for Notes, Decisions so far, and Fog. Give each question its own numbered
-ticket under `issues/`.
+Keep the map in one issue labelled `wayfinder:map`, with sections for
+Notes, Decisions so far, and Fog. Give each question a child issue labelled
+`wayfinder:<type>`, where the type is `research`, `prototype`, `grilling`,
+or `task`. If sub-issues are unavailable, list the children in map order
+in a task list on the map.
 
-Record its `Type:` as `research`, `prototype`, `grilling`, or `task`.
-List dependencies near the top, for example `Blocked by: 01, 03`.
-
-Take the lowest-numbered open, unclaimed ticket whose blockers are all
-resolved. Set `Status: claimed` before starting. On completion, append
-`## Answer`, set `Status: resolved`, and add a one-line finding and ticket
-link to the map's Decisions so far section. These are wayfinding states;
-implementation tickets use the triage labels.
+Take the first open, unassigned child in map order whose blockers are
+closed. Claim it with `gh issue edit <number> --add-assignee @me`.
+To resolve it, post the answer as a comment, close the child, and add
+a one-line finding and issue link to Decisions so far.

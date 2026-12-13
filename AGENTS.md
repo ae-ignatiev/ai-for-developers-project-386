@@ -20,12 +20,12 @@
 
 ### Issue tracker
 
-Track specs and tickets in `.scratch/`. For paths, numbering, and comments,
-see [the issue tracker guide](docs/agents/issue-tracker.md).
+Track specs and tickets in GitHub Issues. For creating, linking, and
+updating issues, see [the issue tracker guide](docs/agents/issue-tracker.md).
 
 ### Triage labels
 
-Use the five default labels on local tickets. For their meanings, see
+Use the five default GitHub issue labels. For their meanings, see
 [triage labels](docs/agents/triage-labels.md).
 
 ### Domain docs
