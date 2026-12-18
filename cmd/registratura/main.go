@@ -6,12 +6,18 @@ import (
 	"net/http"
 	"os"
 	"time"
+	_ "time/tzdata"
 
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/config"
 	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/httpserver"
 	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/webui"
 )
 
 func main() {
+	_, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
 	frontend, err := webui.Files()
 	if err != nil {
 		log.Fatal(err)
