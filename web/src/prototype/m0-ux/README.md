@@ -1,8 +1,11 @@
 # THROWAWAY: M0 Owner/Wisher UX prototype
 
-Question: which navigation, information hierarchy, responsive behavior, and
-state transitions make the agreed M0 flows understandable without turning this
-planning task into a production implementation?
+Decision: **Variant B was confirmed by the reviewer on 2026-12-18.** The full
+A/B/C viewer and the run instructions below are preserved for later review.
+
+Original question: which navigation, information hierarchy, responsive behavior,
+and state transitions make the agreed M0 flows understandable without turning
+this planning task into a production implementation?
 
 Run from the repository root:
 

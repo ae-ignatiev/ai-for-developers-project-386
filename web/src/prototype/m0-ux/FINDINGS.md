@@ -1,7 +1,9 @@
 # M0 UX prototype findings
 
-Status: ready for human variant selection. No winning visual direction is
-assumed. These are planning assets for issue #4, not production code.
+Status: **Variant B confirmed by the reviewer on 2026-12-18.** The complete
+A/B/C prototype viewer, screenshots, and run instructions are intentionally
+preserved on this branch as primary-source assets. This is the UX direction for
+implementation, not production code to merge directly.
 
 ## Review assets
 
@@ -75,9 +77,11 @@ booking, and 390px layout width. TypeScript, frontend lint, and production
 frontend build also pass. The repository-wide `mise run check` result is
 recorded in the issue handoff.
 
-## Question for the human reviewer
+## Confirmed decision
 
-Choose A, B, C, or a specific combination before the UX decision is closed.
-A is the smallest M0 baseline; B is the density/focus alternative; C is the
-mobile-first alternative. No production implementation should be copied
-directly from this throwaway code.
+The reviewer selected **B: agenda/sidebar for Owner and one-question-per-step
+wizard with a persistent summary for Wisher**. No additional hybrid with A or C
+is assumed. A and C remain available in the viewer for context, while B is the
+only confirmed direction. The shared state/navigation behaviors above remain
+part of the decision. No production implementation should be copied directly
+from this throwaway code.
