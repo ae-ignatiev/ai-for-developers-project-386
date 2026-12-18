@@ -37,5 +37,7 @@ jobs:
       - name: Install locked npm dependencies
         # CI needs dependencies but not local Git hook installation.
         run: npm ci --ignore-scripts
+      - name: Install Chromium and system libraries
+        run: npx playwright install --with-deps chromium
       - name: Run every check
         run: mise run check
