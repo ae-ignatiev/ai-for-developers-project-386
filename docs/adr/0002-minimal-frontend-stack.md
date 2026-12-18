@@ -43,7 +43,7 @@
 - Frontend поведение проверяется Vitest, React Testing Library и MSW через
   HTTP boundary; reducers тестируются как pure transitions. Go `httptest`
   проверяет deep links и fallback, а `npm test` входит в `mise run check`.
-  Необходимость Playwright и axe определяется acceptance-решением M0.
+  Playwright и axe используются в объёме [M0 acceptance matrix](../acceptance/m0.md).
 
 ADR дополняет ADR-0001: embedded SPA, один Go-процесс, отсутствие SSR и
 TypeSpec → OpenAPI → TypeScript остаются неизменными. Полная фиксация решения:
