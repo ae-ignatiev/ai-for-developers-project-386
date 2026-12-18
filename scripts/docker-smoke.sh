@@ -3,12 +3,18 @@ set -euo pipefail
 
 image="registratura-smoke:$(date +%s)-$$"
 container=""
+invalid_config=""
+invalid_container=""
 cleanup() {
   result=$?
   trap - EXIT
   if [[ -n "$container" ]]; then
     if [[ "$result" -ne 0 ]]; then docker logs "$container" >&2 || true; fi
     docker rm --force "$container" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$invalid_config" ]]; then rm -f -- "$invalid_config"; fi
+  if [[ -n "$invalid_container" ]]; then
+    docker rm --force "$invalid_container" >/dev/null 2>&1 || true
   fi
   docker image rm "$image" >/dev/null 2>&1 || true
   exit "$result"
@@ -23,3 +29,23 @@ container="$(docker run --detach --rm --read-only --cap-drop ALL \
   --security-opt no-new-privileges --publish 127.0.0.1::8080 "$image")"
 address="$(docker port "$container" 8080/tcp)"
 node scripts/http-smoke.mjs "http://$address"
+
+# An explicit invalid config must terminate the production process rather than
+# fall back to defaults and expose a listener.
+invalid_config="$(mktemp)"
+chmod 0644 "$invalid_config"
+printf '%s\n' '{"ownerTimeZone":"No/Such_Zone"}' > "$invalid_config"
+invalid_container="invalid-config-$(date +%s)-$$"
+if timeout 10s docker run --name "$invalid_container" --rm --network none \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --mount "type=bind,source=$invalid_config,target=/schedule.json,readonly" \
+  --env REGISTRATURA_CONFIG=/schedule.json "$image" >/dev/null 2>&1; then
+  echo "Invalid explicit config unexpectedly started the container" >&2
+  exit 1
+else
+  status=$?
+  if [[ "$status" -eq 124 || "$status" -eq 125 ]]; then
+    echo "Invalid config container did not exit normally (status $status)" >&2
+    exit 1
+  fi
+fi
