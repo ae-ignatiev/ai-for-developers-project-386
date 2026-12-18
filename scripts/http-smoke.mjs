@@ -34,4 +34,20 @@ for (const [, path] of assets) {
   assert.match(asset.headers.get("content-type") ?? "", /^(text|application)\/javascript\b/);
   assert.ok((await asset.text()).length > 0);
 }
-console.log("Docker smoke passed: health JSON, HTML, and JavaScript are served.");
+for (const path of ["/owner", "/owner/calendar", "/i/exampleToken"]) {
+  const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(3000) });
+  assert.equal(response.status, 200, path);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/, path);
+  assert.ok((await response.text()).includes("Регистратура"), path);
+}
+for (const path of ["/assets/missing.js", "/missing.css"]) {
+  const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(3000) });
+  assert.equal(response.status, 404, path);
+}
+for (const path of ["/api/", "/api/healthz/"]) {
+  const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(3000) });
+  assert.equal(response.status, 404, path);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/, path);
+  assert.ok((await response.json()).error, path);
+}
+console.log("Docker smoke passed: health, assets, and SPA/API routing boundaries.");
