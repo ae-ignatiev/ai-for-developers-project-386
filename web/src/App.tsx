@@ -1,5 +1,13 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, Route, Routes } from "react-router-dom";
+import { createQueryClient } from "./api/query";
+import {
+  CreateInvitationPage,
+  InvitationDetailPage,
+  InvitationsPage,
+  PublicInvitationPage,
+} from "./features/invitations/pages";
 
 function OwnerLayout() {
   return (
@@ -84,25 +92,22 @@ function Home() {
 }
 
 export default function App() {
+  const [queryClient] = useState(createQueryClient);
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/owner" element={<OwnerLayout />}>
-        <Route index element={<Page title="Главная" />} />
-        <Route path="calendar" element={<Page title="Календарь" />} />
-        <Route path="invitations" element={<Page title="Приглашения" />} />
-        <Route path="invitations/:id" element={<Page title="Приглашение" />} />
+    <QueryClientProvider client={queryClient}>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/owner" element={<OwnerLayout />}>
+          <Route index element={<Page title="Главная" />} />
+          <Route path="calendar" element={<Page title="Календарь" />} />
+          <Route path="invitations" element={<InvitationsPage />} />
+          <Route path="invitations/new" element={<CreateInvitationPage />} />
+          <Route path="invitations/:id" element={<InvitationDetailPage />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+        <Route path="/i/:token" element={<PublicInvitationPage />} />
         <Route path="*" element={<NotFound />} />
-      </Route>
-      <Route
-        path="/i/:token"
-        element={
-          <main className="p-8">
-            <Page title="Запись на встречу" />
-          </main>
-        }
-      />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </QueryClientProvider>
   );
 }

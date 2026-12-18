@@ -2,66 +2,327 @@
 package httpserver
 
 import (
+	"errors"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/domain"
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/store"
 )
 
-// New builds the application handler with the supplied static frontend.
-func New(frontend fs.FS) http.Handler {
-	static := http.FileServer(http.FS(frontend))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
-			w.Header().Set("Content-Type", "application/json")
-			if r.URL.Path != "/api/healthz" {
-				apiError(w, r, http.StatusNotFound, "not_found", "Not found")
-				return
-			}
-			if r.Method != http.MethodGet && r.Method != http.MethodHead {
-				w.Header().Set("Allow", "GET, HEAD")
-				apiError(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
-				return
-			}
-			if r.Method == http.MethodGet {
-				_, _ = io.WriteString(w, "{\"status\":\"ok\"}\n")
-			}
-			return
-		}
+type server struct {
+	frontend fs.FS
+	static   http.Handler
+	store    store.Store
+}
 
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			notFound(w, r)
+// New builds the application handler with the supplied static frontend and Store.
+func New(frontend fs.FS, storage store.Store) http.Handler {
+	return &server{
+		frontend: frontend,
+		static:   http.FileServer(http.FS(frontend)),
+		store:    storage,
+	}
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+		s.serveAPI(w, r)
+		return
+	}
+
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		notFound(w, r)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if r.URL.Path == "/" {
+		name = "index.html"
+	}
+	if entry, err := fs.Stat(s.frontend, name); err == nil && !entry.IsDir() {
+		if name == "index.html" {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		s.static.ServeHTTP(w, r)
+		return
+	}
+	if path.Ext(r.URL.Path) != "" {
+		notFound(w, r)
+		return
+	}
+	index, err := fs.ReadFile(s.frontend, "index.html")
+	if err != nil {
+		notFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(index)))
+	if r.Method == http.MethodGet {
+		_, _ = w.Write(index)
+	}
+}
+
+func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/api/healthz":
+		s.serveHealth(w, r)
+	case r.URL.Path == "/api/owner/invitations":
+		s.serveInvitationCollection(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/owner/invitations/"):
+		id := strings.TrimPrefix(r.URL.Path, "/api/owner/invitations/")
+		if id == "" || strings.Contains(id, "/") {
+			notFoundAPI(w, r)
 			return
 		}
-		name := strings.TrimPrefix(r.URL.Path, "/")
-		if r.URL.Path == "/" {
-			name = "index.html"
-		}
-		if entry, err := fs.Stat(frontend, name); err == nil && !entry.IsDir() {
-			if name == "index.html" {
-				w.Header().Set("Cache-Control", "no-cache")
-			}
-			static.ServeHTTP(w, r)
+		s.serveInvitationDetail(w, r, id)
+	case strings.HasPrefix(r.URL.Path, "/api/public/invitations/"):
+		token := strings.TrimPrefix(r.URL.Path, "/api/public/invitations/")
+		if token == "" || strings.Contains(token, "/") {
+			notFoundAPI(w, r)
 			return
 		}
-		if path.Ext(r.URL.Path) != "" {
-			notFound(w, r)
-			return
-		}
-		index, err := fs.ReadFile(frontend, "index.html")
+		s.servePublicInvitation(w, r, token)
+	default:
+		notFoundAPI(w, r)
+	}
+}
+
+func (s *server) serveHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeMethodNotAllowed(w, r, "GET, HEAD")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodGet {
+		_, _ = io.WriteString(w, "{\"status\":\"ok\"}\n")
+	}
+}
+
+func (s *server) serveInvitationCollection(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		invitations, err := s.store.ListInvitations()
 		if err != nil {
-			notFound(w, r)
+			writeInternalError(w, r)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Length", strconv.Itoa(len(index)))
-		if r.Method == http.MethodGet {
-			_, _ = w.Write(index)
+		response := make([]ownerInvitationResponse, 0, len(invitations))
+		for _, invitation := range invitations {
+			response = append(response, toOwnerInvitationResponse(invitation))
 		}
-	})
+		writeJSON(w, r, http.StatusOK, invitationListResponse{Invitations: response}, true)
+	case http.MethodPost:
+		s.createInvitation(w, r)
+	default:
+		writeMethodNotAllowed(w, r, "GET, HEAD, POST")
+	}
+}
+
+type createInvitationRequest struct {
+	Name                   *string  `json:"name"`
+	Description            *string  `json:"description"`
+	DurationsMinutes       []int    `json:"durationsMinutes"`
+	Formats                []string `json:"formats"`
+	DefaultOfflineLocation *string  `json:"defaultOfflineLocation"`
+	OwnerPhone             *string  `json:"ownerPhone"`
+}
+
+func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
+	if !isJSONContentType(r.Header.Get("Content-Type")) {
+		writeAPIError(w, r, http.StatusUnsupportedMediaType, codeUnsupportedMediaType, "Unsupported media type")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
+	if err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeAPIError(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "Request body is too large")
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return
+	}
+	var request createInvitationRequest
+	if err := decodeStrictJSON(body, &request); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return
+	}
+	formats := make([]domain.Format, 0, len(request.Formats))
+	for _, format := range request.Formats {
+		formats = append(formats, domain.Format(format))
+	}
+	input := domain.CreateInvitationInput{
+		Name:                   derefString(request.Name),
+		Description:            request.Description,
+		DurationsMinutes:       request.DurationsMinutes,
+		Formats:                formats,
+		DefaultOfflineLocation: request.DefaultOfflineLocation,
+		OwnerPhone:             request.OwnerPhone,
+	}
+	invitation, err := s.store.CreateInvitation(input)
+	if err != nil {
+		var validation *domain.ValidationError
+		if errors.As(err, &validation) {
+			fields := make([]fieldErrorResponse, 0, len(validation.Fields))
+			for _, field := range validation.Fields {
+				fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
+			}
+			writeValidationError(w, r, fields)
+			return
+		}
+		writeInternalError(w, r)
+		return
+	}
+	writeJSON(w, r, http.StatusCreated, toOwnerInvitationResponse(invitation), true)
+}
+
+func isJSONContentType(header string) bool {
+	mediaType, params, err := mime.ParseMediaType(header)
+	if err != nil || mediaType != "application/json" {
+		return false
+	}
+	for key, value := range params {
+		if key != "charset" || !strings.EqualFold(value, "utf-8") {
+			return false
+		}
+	}
+	return true
+}
+
+func derefString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func (s *server) serveInvitationDetail(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeMethodNotAllowed(w, r, "GET, HEAD")
+		return
+	}
+	invitation, err := s.store.GetInvitation(id)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvitationNotFound) {
+			writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")
+			return
+		}
+		writeInternalError(w, r)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, toOwnerInvitationResponse(invitation), true)
+}
+
+func (s *server) servePublicInvitation(w http.ResponseWriter, r *http.Request, token string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeMethodNotAllowed(w, r, "GET, HEAD")
+		return
+	}
+	public, err := s.store.GetPublicInvitation(token)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrInvitationNotFound):
+			writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")
+		case errors.Is(err, domain.ErrInvitationRevoked):
+			writeAPIError(w, r, http.StatusGone, codeInvitationRevoked, "Invitation revoked")
+		default:
+			writeInternalError(w, r)
+		}
+		return
+	}
+	writeJSON(w, r, http.StatusOK, toPublicInvitationResponse(public), true)
+}
+
+type invitationListResponse struct {
+	Invitations []ownerInvitationResponse `json:"invitations"`
+}
+
+type ownerInvitationResponse struct {
+	ID                     string     `json:"id"`
+	Status                 string     `json:"status"`
+	Revision               int        `json:"revision"`
+	PublicPath             string     `json:"publicPath"`
+	Name                   string     `json:"name"`
+	Description            *string    `json:"description,omitempty"`
+	DurationsMinutes       []int      `json:"durationsMinutes"`
+	Formats                []string   `json:"formats"`
+	DefaultOfflineLocation *string    `json:"defaultOfflineLocation,omitempty"`
+	OwnerPhone             *string    `json:"ownerPhone,omitempty"`
+	CreatedAt              time.Time  `json:"createdAt"`
+	UpdatedAt              time.Time  `json:"updatedAt"`
+	RevokedAt              *time.Time `json:"revokedAt,omitempty"`
+}
+
+func toOwnerInvitationResponse(invitation domain.Invitation) ownerInvitationResponse {
+	formats := make([]string, 0, len(invitation.Formats))
+	for _, format := range invitation.Formats {
+		formats = append(formats, string(format))
+	}
+	return ownerInvitationResponse{
+		ID:                     invitation.ID,
+		Status:                 string(invitation.Status),
+		Revision:               invitation.Revision,
+		PublicPath:             invitation.PublicPath(),
+		Name:                   invitation.Name,
+		Description:            domain.CloneString(invitation.Description),
+		DurationsMinutes:       append([]int(nil), invitation.DurationsMinutes...),
+		Formats:                formats,
+		DefaultOfflineLocation: domain.CloneString(invitation.DefaultOfflineLocation),
+		OwnerPhone:             domain.CloneString(invitation.OwnerPhone),
+		CreatedAt:              invitation.CreatedAt.UTC(),
+		UpdatedAt:              invitation.UpdatedAt.UTC(),
+		RevokedAt:              invitation.RevokedAt,
+	}
+}
+
+type bookingWindowResponse struct {
+	StartDate string `json:"startDate"`
+	EndDate   string `json:"endDate"`
+}
+
+type publicInvitationResponse struct {
+	Revision               int                   `json:"revision"`
+	Description            *string               `json:"description,omitempty"`
+	DurationsMinutes       []int                 `json:"durationsMinutes"`
+	Formats                []string              `json:"formats"`
+	DefaultOfflineLocation *string               `json:"defaultOfflineLocation,omitempty"`
+	OwnerPhone             *string               `json:"ownerPhone,omitempty"`
+	OwnerTimeZone          string                `json:"ownerTimeZone"`
+	BookingWindow          bookingWindowResponse `json:"bookingWindow"`
+	StartGridMinutes       int                   `json:"startGridMinutes"`
+}
+
+func toPublicInvitationResponse(public domain.PublicInvitation) publicInvitationResponse {
+	formats := make([]string, 0, len(public.Formats))
+	for _, format := range public.Formats {
+		formats = append(formats, string(format))
+	}
+	return publicInvitationResponse{
+		Revision:               public.Revision,
+		Description:            domain.CloneString(public.Description),
+		DurationsMinutes:       append([]int(nil), public.DurationsMinutes...),
+		Formats:                formats,
+		DefaultOfflineLocation: domain.CloneString(public.DefaultOfflineLocation),
+		OwnerPhone:             domain.CloneString(public.OwnerPhone),
+		OwnerTimeZone:          public.OwnerTimeZone,
+		BookingWindow: bookingWindowResponse{
+			StartDate: public.BookingWindow.StartDate,
+			EndDate:   public.BookingWindow.EndDate,
+		},
+		StartGridMinutes: public.StartGridMinutes,
+	}
+}
+
+func notFoundAPI(w http.ResponseWriter, r *http.Request) {
+	writeAPIError(w, r, http.StatusNotFound, codeNotFound, "Not found")
 }
 
 func notFound(w http.ResponseWriter, r *http.Request) {
@@ -70,12 +331,4 @@ func notFound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.NotFound(w, r)
-}
-
-func apiError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	if r.Method != http.MethodHead {
-		_, _ = io.WriteString(w, `{"error":{"code":"`+code+`","message":"`+message+`"}}`)
-	}
 }

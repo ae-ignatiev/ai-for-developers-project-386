@@ -3,9 +3,17 @@
   "info": {
     "title": "Регистратура",
     "version": "0.0.0",
-    "description": "Minimal application bootstrap. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output."
+    "description": "Booking service API contract. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output."
   },
   "tags": [
+    {
+      "name": "Public Invitations",
+      "description": "Public Wisher access by secret token"
+    },
+    {
+      "name": "Owner Invitations",
+      "description": "Owner-managed secret Invitations"
+    },
     {
       "name": "Health",
       "description": "Application availability checks"
@@ -37,10 +45,542 @@
           "Health"
         ]
       }
+    },
+    "/api/owner/invitations": {
+      "post": {
+        "operationId": "createInvitation",
+        "summary": "Create an Invitation",
+        "description": "Creates an active Invitation with revision 1 and a new secret token.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The request has succeeded and a new resource has been created as a result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerInvitation"
+                },
+                "example": {
+                  "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                  "status": "active",
+                  "revision": 1,
+                  "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                  "name": "Подбор времени",
+                  "description": "Короткое описание",
+                  "durationsMinutes": [
+                    30,
+                    60
+                  ],
+                  "formats": [
+                    "offline",
+                    "online"
+                  ],
+                  "defaultOfflineLocation": "Офис",
+                  "ownerPhone": "+79991234567",
+                  "createdAt": "2026-12-19T10:00:00Z",
+                  "updatedAt": "2026-12-19T10:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 bad request error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP 413 request body too large error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "HTTP 415 unsupported media type error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 semantic validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Invitations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitationInput"
+              },
+              "example": {
+                "name": "Подбор времени",
+                "description": "Короткое описание",
+                "durationsMinutes": [
+                  30,
+                  60
+                ],
+                "formats": [
+                  "offline",
+                  "online"
+                ],
+                "defaultOfflineLocation": "Офис",
+                "ownerPhone": "+79991234567"
+              }
+            }
+          },
+          "description": "Invitation parameters to store."
+        }
+      },
+      "get": {
+        "operationId": "listInvitations",
+        "summary": "List Invitations",
+        "description": "Returns all active and revoked Invitations ordered by createdAt descending then id.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationList"
+                },
+                "example": {
+                  "invitations": []
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Invitations"
+        ]
+      }
+    },
+    "/api/owner/invitations/{invitationId}": {
+      "get": {
+        "operationId": "getInvitation",
+        "summary": "Read one Invitation",
+        "description": "Returns one Invitation by internal identifier, including revoked state.",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "description": "Opaque internal Invitation identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerInvitation"
+                },
+                "example": {
+                  "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                  "status": "active",
+                  "revision": 1,
+                  "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                  "name": "Подбор времени",
+                  "durationsMinutes": [
+                    30
+                  ],
+                  "formats": [
+                    "offline"
+                  ],
+                  "createdAt": "2026-12-19T10:00:00Z",
+                  "updatedAt": "2026-12-19T10:00:00Z"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Invitations"
+        ]
+      }
+    },
+    "/api/public/invitations/{token}": {
+      "get": {
+        "operationId": "getPublicInvitation",
+        "summary": "Read public Invitation details",
+        "description": "Returns public parameters for an active Invitation, or its missing/revoked state.",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Secret Invitation token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicInvitation"
+                },
+                "example": {
+                  "revision": 1,
+                  "durationsMinutes": [
+                    30
+                  ],
+                  "formats": [
+                    "offline"
+                  ],
+                  "ownerTimeZone": "Europe/Moscow",
+                  "bookingWindow": {
+                    "startDate": "2026-12-19",
+                    "endDate": "2027-01-01"
+                  },
+                  "startGridMinutes": 15
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "HTTP 410 invitation revoked error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Public Invitations"
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "BookingWindow": {
+        "type": "object",
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "First bookable Owner-local date.",
+            "example": "2026-12-19"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Last bookable Owner-local date, inclusive.",
+            "example": "2027-01-01"
+          }
+        },
+        "description": "Inclusive Owner-local booking date window.",
+        "example": {
+          "startDate": "2026-12-19",
+          "endDate": "2027-01-01"
+        }
+      },
+      "CreateInvitationInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "durationsMinutes",
+          "formats"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.",
+            "example": "Подбор времени"
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional public multiline description of up to 250 Unicode code points.",
+            "example": "Короткое описание"
+          },
+          "durationsMinutes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Nonempty unique positive fixed durations that are multiples of the start grid.",
+            "example": [
+              30,
+              60
+            ]
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "description": "Nonempty subset of supported formats; exactly one or both formats.",
+            "example": [
+              "offline",
+              "online"
+            ]
+          },
+          "defaultOfflineLocation": {
+            "type": "string",
+            "description": "Optional default offline location; allowed only when offline format is offered.",
+            "example": "Офис"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "description": "Canonical E.164 Owner phone; required only when online format is offered.",
+            "example": "+79991234567"
+          }
+        },
+        "description": "Mutable Invitation parameters supplied by the Owner on create.",
+        "example": {
+          "name": "Подбор времени",
+          "description": "Короткое описание",
+          "durationsMinutes": [
+            30,
+            60
+          ],
+          "formats": [
+            "offline",
+            "online"
+          ],
+          "defaultOfflineLocation": "Офис",
+          "ownerPhone": "+79991234567"
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "bad_request",
+          "invitation_not_found",
+          "not_found",
+          "method_not_allowed",
+          "invitation_stale",
+          "slot_unavailable",
+          "invitation_revoked",
+          "request_too_large",
+          "unsupported_media_type",
+          "validation_failed",
+          "internal_error"
+        ],
+        "description": "Stable machine-readable API error code."
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              }
+            ],
+            "description": "Stable machine-readable error code.",
+            "example": "validation_failed"
+          },
+          "message": {
+            "type": "string",
+            "description": "Safe generic description for humans; not intended for machine parsing.",
+            "example": "Request validation failed"
+          },
+          "fieldErrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "description": "Validation details when the error is a semantic validation failure.",
+            "example": [
+              {
+                "path": "/name",
+                "code": "required"
+              }
+            ]
+          }
+        },
+        "description": "Human-safe error details shared by every declared API error.",
+        "example": {
+          "code": "validation_failed",
+          "message": "Request validation failed",
+          "fieldErrors": [
+            {
+              "path": "/name",
+              "code": "required"
+            }
+          ]
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              }
+            ],
+            "description": "Error details without stack traces, tokens, or personal data.",
+            "example": {
+              "code": "not_found",
+              "message": "Not found"
+            }
+          }
+        },
+        "description": "Common envelope for every declared API error response.",
+        "example": {
+          "error": {
+            "code": "not_found",
+            "message": "Not found"
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "required": [
+          "path",
+          "code"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "JSON Pointer to the invalid field; empty string addresses the whole object.",
+            "example": "/name"
+          },
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FieldErrorCode"
+              }
+            ],
+            "description": "Stable validation failure code.",
+            "example": "required"
+          }
+        },
+        "description": "One semantic validation violation at a JSON Pointer path.",
+        "example": {
+          "path": "/name",
+          "code": "required"
+        }
+      },
+      "FieldErrorCode": {
+        "type": "string",
+        "enum": [
+          "required",
+          "invalid",
+          "too_short",
+          "too_long",
+          "duplicate",
+          "not_allowed",
+          "out_of_range"
+        ],
+        "description": "Stable machine-readable validation error code for a field."
+      },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "offline",
+          "online"
+        ],
+        "description": "Meeting format offered by an Invitation."
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -59,6 +599,258 @@
         "description": "Health of the application process, without external dependency checks.",
         "example": {
           "status": "ok"
+        }
+      },
+      "InvitationList": {
+        "type": "object",
+        "required": [
+          "invitations"
+        ],
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerInvitation"
+            },
+            "description": "All active and revoked Invitations, newest first then by id.",
+            "example": []
+          }
+        },
+        "description": "Owner Invitation collection.",
+        "example": {
+          "invitations": []
+        }
+      },
+      "InvitationStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "revoked"
+        ],
+        "description": "Lifecycle state of an Invitation."
+      },
+      "OwnerInvitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "revision",
+          "publicPath",
+          "name",
+          "durationsMinutes",
+          "formats",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque internal Invitation identifier.",
+            "example": "AAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InvitationStatus"
+              }
+            ],
+            "description": "Current lifecycle state.",
+            "example": "active"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Monotonic Invitation revision starting at 1.",
+            "example": 1
+          },
+          "publicPath": {
+            "type": "string",
+            "description": "Relative public path formed from the secret token.",
+            "example": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          },
+          "name": {
+            "type": "string",
+            "description": "Internal Owner-facing name.",
+            "example": "Подбор времени"
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional public multiline description.",
+            "example": "Короткое описание"
+          },
+          "durationsMinutes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Offered fixed durations in ascending order.",
+            "example": [
+              30,
+              60
+            ]
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "description": "Offered formats in canonical offline/online order.",
+            "example": [
+              "offline",
+              "online"
+            ]
+          },
+          "defaultOfflineLocation": {
+            "type": "string",
+            "description": "Optional default offline location when offline is offered.",
+            "example": "Офис"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "description": "Owner phone when online is offered.",
+            "example": "+79991234567"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Creation instant in UTC.",
+            "example": "2026-12-19T10:00:00Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last modification instant in UTC.",
+            "example": "2026-12-19T10:00:00Z"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Revocation instant in UTC; omitted while active.",
+            "example": "2026-12-20T10:00:00Z"
+          }
+        },
+        "description": "Owner-visible Invitation including internal identity and audit timestamps.",
+        "example": {
+          "id": "AAAAAAAAAAAAAAAAAAAAAA",
+          "status": "active",
+          "revision": 1,
+          "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "name": "Подбор времени",
+          "description": "Короткое описание",
+          "durationsMinutes": [
+            30,
+            60
+          ],
+          "formats": [
+            "offline",
+            "online"
+          ],
+          "defaultOfflineLocation": "Офис",
+          "ownerPhone": "+79991234567",
+          "createdAt": "2026-12-19T10:00:00Z",
+          "updatedAt": "2026-12-19T10:00:00Z"
+        }
+      },
+      "PublicInvitation": {
+        "type": "object",
+        "required": [
+          "revision",
+          "durationsMinutes",
+          "formats",
+          "ownerTimeZone",
+          "bookingWindow",
+          "startGridMinutes"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current Invitation revision.",
+            "example": 1
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional public multiline description.",
+            "example": "Короткое описание"
+          },
+          "durationsMinutes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Offered fixed durations in ascending order.",
+            "example": [
+              30,
+              60
+            ]
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "description": "Offered formats in canonical offline/online order.",
+            "example": [
+              "offline",
+              "online"
+            ]
+          },
+          "defaultOfflineLocation": {
+            "type": "string",
+            "description": "Optional default offline location when offline is offered.",
+            "example": "Офис"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "description": "Owner phone when online is offered.",
+            "example": "+79991234567"
+          },
+          "ownerTimeZone": {
+            "type": "string",
+            "description": "Owner IANA timezone for interpreting booking dates and times.",
+            "example": "Europe/Moscow"
+          },
+          "bookingWindow": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BookingWindow"
+              }
+            ],
+            "description": "Inclusive Owner-local booking date window.",
+            "example": {
+              "startDate": "2026-12-19",
+              "endDate": "2027-01-01"
+            }
+          },
+          "startGridMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Start grid step in minutes.",
+            "example": 15
+          }
+        },
+        "description": "Public Invitation details exposed to a Wisher by secret token.",
+        "example": {
+          "revision": 1,
+          "description": "Короткое описание",
+          "durationsMinutes": [
+            30,
+            60
+          ],
+          "formats": [
+            "offline",
+            "online"
+          ],
+          "defaultOfflineLocation": "Офис",
+          "ownerPhone": "+79991234567",
+          "ownerTimeZone": "Europe/Moscow",
+          "bookingWindow": {
+            "startDate": "2026-12-19",
+            "endDate": "2027-01-01"
+          },
+          "startGridMinutes": 15
         }
       }
     }
