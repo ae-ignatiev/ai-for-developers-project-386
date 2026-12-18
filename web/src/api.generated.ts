@@ -24,10 +24,238 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description Returns all active and revoked Invitations ordered by createdAt descending then id.
+         */
+        get: operations["listInvitations"];
+        put?: never;
+        /**
+         * Create an Invitation
+         * @description Creates an active Invitation with revision 1 and a new secret token.
+         */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one Invitation
+         * @description Returns one Invitation by internal identifier, including revoked state.
+         */
+        get: operations["getInvitation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read public Invitation details
+         * @description Returns public parameters for an active Invitation, or its missing/revoked state.
+         */
+        get: operations["getPublicInvitation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Inclusive Owner-local booking date window.
+         * @example {
+         *       "startDate": "2026-12-19",
+         *       "endDate": "2027-01-01"
+         *     }
+         */
+        BookingWindow: {
+            /**
+             * Format: date
+             * @description First bookable Owner-local date.
+             * @example 2026-12-19
+             */
+            startDate: string;
+            /**
+             * Format: date
+             * @description Last bookable Owner-local date, inclusive.
+             * @example 2027-01-01
+             */
+            endDate: string;
+        };
+        /**
+         * @description Mutable Invitation parameters supplied by the Owner on create.
+         * @example {
+         *       "name": "Подбор времени",
+         *       "description": "Короткое описание",
+         *       "durationsMinutes": [
+         *         30,
+         *         60
+         *       ],
+         *       "formats": [
+         *         "offline",
+         *         "online"
+         *       ],
+         *       "defaultOfflineLocation": "Офис",
+         *       "ownerPhone": "+79991234567"
+         *     }
+         */
+        CreateInvitationInput: {
+            /**
+             * @description Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.
+             * @example Подбор времени
+             */
+            name: string;
+            /**
+             * @description Optional public multiline description of up to 250 Unicode code points.
+             * @example Короткое описание
+             */
+            description?: string;
+            /**
+             * @description Nonempty unique positive fixed durations that are multiples of the start grid.
+             * @example [
+             *       30,
+             *       60
+             *     ]
+             */
+            durationsMinutes: number[];
+            /**
+             * @description Nonempty subset of supported formats; exactly one or both formats.
+             * @example [
+             *       "offline",
+             *       "online"
+             *     ]
+             */
+            formats: components["schemas"]["Format"][];
+            /**
+             * @description Optional default offline location; allowed only when offline format is offered.
+             * @example Офис
+             */
+            defaultOfflineLocation?: string;
+            /**
+             * @description Canonical E.164 Owner phone; required only when online format is offered.
+             * @example +79991234567
+             */
+            ownerPhone?: string;
+        };
+        /**
+         * @description Stable machine-readable API error code.
+         * @enum {string}
+         */
+        ErrorCode: "bad_request" | "invitation_not_found" | "not_found" | "method_not_allowed" | "invitation_stale" | "slot_unavailable" | "invitation_revoked" | "request_too_large" | "unsupported_media_type" | "validation_failed" | "internal_error";
+        /**
+         * @description Human-safe error details shared by every declared API error.
+         * @example {
+         *       "code": "validation_failed",
+         *       "message": "Request validation failed",
+         *       "fieldErrors": [
+         *         {
+         *           "path": "/name",
+         *           "code": "required"
+         *         }
+         *       ]
+         *     }
+         */
+        ErrorDetail: {
+            /**
+             * @description Stable machine-readable error code.
+             * @example validation_failed
+             */
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * @description Safe generic description for humans; not intended for machine parsing.
+             * @example Request validation failed
+             */
+            message: string;
+            /**
+             * @description Validation details when the error is a semantic validation failure.
+             * @example [
+             *       {
+             *         "path": "/name",
+             *         "code": "required"
+             *       }
+             *     ]
+             */
+            fieldErrors?: components["schemas"]["FieldError"][];
+        };
+        /**
+         * @description Common envelope for every declared API error response.
+         * @example {
+         *       "error": {
+         *         "code": "not_found",
+         *         "message": "Not found"
+         *       }
+         *     }
+         */
+        ErrorEnvelope: {
+            /**
+             * @description Error details without stack traces, tokens, or personal data.
+             * @example {
+             *       "code": "not_found",
+             *       "message": "Not found"
+             *     }
+             */
+            error: components["schemas"]["ErrorDetail"];
+        };
+        /**
+         * @description One semantic validation violation at a JSON Pointer path.
+         * @example {
+         *       "path": "/name",
+         *       "code": "required"
+         *     }
+         */
+        FieldError: {
+            /**
+             * @description JSON Pointer to the invalid field; empty string addresses the whole object.
+             * @example /name
+             */
+            path: string;
+            /**
+             * @description Stable validation failure code.
+             * @example required
+             */
+            code: components["schemas"]["FieldErrorCode"];
+        };
+        /**
+         * @description Stable machine-readable validation error code for a field.
+         * @enum {string}
+         */
+        FieldErrorCode: "required" | "invalid" | "too_short" | "too_long" | "duplicate" | "not_allowed" | "out_of_range";
+        /**
+         * @description Meeting format offered by an Invitation.
+         * @enum {string}
+         */
+        Format: "offline" | "online";
         /**
          * @description Health of the application process, without external dependency checks.
          * @example {
@@ -41,6 +269,205 @@ export interface components {
              * @enum {string}
              */
             status: "ok";
+        };
+        /**
+         * @description Owner Invitation collection.
+         * @example {
+         *       "invitations": []
+         *     }
+         */
+        InvitationList: {
+            /**
+             * @description All active and revoked Invitations, newest first then by id.
+             * @example []
+             */
+            invitations: components["schemas"]["OwnerInvitation"][];
+        };
+        /**
+         * @description Lifecycle state of an Invitation.
+         * @enum {string}
+         */
+        InvitationStatus: "active" | "revoked";
+        /**
+         * @description Owner-visible Invitation including internal identity and audit timestamps.
+         * @example {
+         *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+         *       "status": "active",
+         *       "revision": 1,
+         *       "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+         *       "name": "Подбор времени",
+         *       "description": "Короткое описание",
+         *       "durationsMinutes": [
+         *         30,
+         *         60
+         *       ],
+         *       "formats": [
+         *         "offline",
+         *         "online"
+         *       ],
+         *       "defaultOfflineLocation": "Офис",
+         *       "ownerPhone": "+79991234567",
+         *       "createdAt": "2026-12-19T10:00:00Z",
+         *       "updatedAt": "2026-12-19T10:00:00Z"
+         *     }
+         */
+        OwnerInvitation: {
+            /**
+             * @description Opaque internal Invitation identifier.
+             * @example AAAAAAAAAAAAAAAAAAAAAA
+             */
+            id: string;
+            /**
+             * @description Current lifecycle state.
+             * @example active
+             */
+            status: components["schemas"]["InvitationStatus"];
+            /**
+             * Format: int32
+             * @description Monotonic Invitation revision starting at 1.
+             * @example 1
+             */
+            revision: number;
+            /**
+             * @description Relative public path formed from the secret token.
+             * @example /i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+             */
+            publicPath: string;
+            /**
+             * @description Internal Owner-facing name.
+             * @example Подбор времени
+             */
+            name: string;
+            /**
+             * @description Optional public multiline description.
+             * @example Короткое описание
+             */
+            description?: string;
+            /**
+             * @description Offered fixed durations in ascending order.
+             * @example [
+             *       30,
+             *       60
+             *     ]
+             */
+            durationsMinutes: number[];
+            /**
+             * @description Offered formats in canonical offline/online order.
+             * @example [
+             *       "offline",
+             *       "online"
+             *     ]
+             */
+            formats: components["schemas"]["Format"][];
+            /**
+             * @description Optional default offline location when offline is offered.
+             * @example Офис
+             */
+            defaultOfflineLocation?: string;
+            /**
+             * @description Owner phone when online is offered.
+             * @example +79991234567
+             */
+            ownerPhone?: string;
+            /**
+             * Format: date-time
+             * @description Creation instant in UTC.
+             * @example 2026-12-19T10:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Last modification instant in UTC.
+             * @example 2026-12-19T10:00:00Z
+             */
+            updatedAt: string;
+            /**
+             * Format: date-time
+             * @description Revocation instant in UTC; omitted while active.
+             * @example 2026-12-20T10:00:00Z
+             */
+            revokedAt?: string;
+        };
+        /**
+         * @description Public Invitation details exposed to a Wisher by secret token.
+         * @example {
+         *       "revision": 1,
+         *       "description": "Короткое описание",
+         *       "durationsMinutes": [
+         *         30,
+         *         60
+         *       ],
+         *       "formats": [
+         *         "offline",
+         *         "online"
+         *       ],
+         *       "defaultOfflineLocation": "Офис",
+         *       "ownerPhone": "+79991234567",
+         *       "ownerTimeZone": "Europe/Moscow",
+         *       "bookingWindow": {
+         *         "startDate": "2026-12-19",
+         *         "endDate": "2027-01-01"
+         *       },
+         *       "startGridMinutes": 15
+         *     }
+         */
+        PublicInvitation: {
+            /**
+             * Format: int32
+             * @description Current Invitation revision.
+             * @example 1
+             */
+            revision: number;
+            /**
+             * @description Optional public multiline description.
+             * @example Короткое описание
+             */
+            description?: string;
+            /**
+             * @description Offered fixed durations in ascending order.
+             * @example [
+             *       30,
+             *       60
+             *     ]
+             */
+            durationsMinutes: number[];
+            /**
+             * @description Offered formats in canonical offline/online order.
+             * @example [
+             *       "offline",
+             *       "online"
+             *     ]
+             */
+            formats: components["schemas"]["Format"][];
+            /**
+             * @description Optional default offline location when offline is offered.
+             * @example Офис
+             */
+            defaultOfflineLocation?: string;
+            /**
+             * @description Owner phone when online is offered.
+             * @example +79991234567
+             */
+            ownerPhone?: string;
+            /**
+             * @description Owner IANA timezone for interpreting booking dates and times.
+             * @example Europe/Moscow
+             */
+            ownerTimeZone: string;
+            /**
+             * @description Inclusive Owner-local booking date window.
+             * @example {
+             *       "startDate": "2026-12-19",
+             *       "endDate": "2027-01-01"
+             *     }
+             */
+            bookingWindow: components["schemas"]["BookingWindow"];
+            /**
+             * Format: int32
+             * @description Start grid step in minutes.
+             * @example 15
+             */
+            startGridMinutes: number;
         };
     };
     responses: never;
@@ -72,6 +499,273 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "invitations": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationList"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Invitation parameters to store. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Подбор времени",
+                 *       "description": "Короткое описание",
+                 *       "durationsMinutes": [
+                 *         30,
+                 *         60
+                 *       ],
+                 *       "formats": [
+                 *         "offline",
+                 *         "online"
+                 *       ],
+                 *       "defaultOfflineLocation": "Офис",
+                 *       "ownerPhone": "+79991234567"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateInvitationInput"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded and a new resource has been created as a result. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                     *       "status": "active",
+                     *       "revision": 1,
+                     *       "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                     *       "name": "Подбор времени",
+                     *       "description": "Короткое описание",
+                     *       "durationsMinutes": [
+                     *         30,
+                     *         60
+                     *       ],
+                     *       "formats": [
+                     *         "offline",
+                     *         "online"
+                     *       ],
+                     *       "defaultOfflineLocation": "Офис",
+                     *       "ownerPhone": "+79991234567",
+                     *       "createdAt": "2026-12-19T10:00:00Z",
+                     *       "updatedAt": "2026-12-19T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OwnerInvitation"];
+                };
+            };
+            /** @description HTTP 400 bad request error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 413 request body too large error. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 415 unsupported media type error. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 422 semantic validation error. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque internal Invitation identifier. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                     *       "status": "active",
+                     *       "revision": 1,
+                     *       "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                     *       "name": "Подбор времени",
+                     *       "durationsMinutes": [
+                     *         30
+                     *       ],
+                     *       "formats": [
+                     *         "offline"
+                     *       ],
+                     *       "createdAt": "2026-12-19T10:00:00Z",
+                     *       "updatedAt": "2026-12-19T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OwnerInvitation"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getPublicInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Secret Invitation token. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "revision": 1,
+                     *       "durationsMinutes": [
+                     *         30
+                     *       ],
+                     *       "formats": [
+                     *         "offline"
+                     *       ],
+                     *       "ownerTimeZone": "Europe/Moscow",
+                     *       "bookingWindow": {
+                     *         "startDate": "2026-12-19",
+                     *         "endDate": "2027-01-01"
+                     *       },
+                     *       "startGridMinutes": 15
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PublicInvitation"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 410 invitation revoked error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

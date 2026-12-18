@@ -7,9 +7,17 @@ using TypeSpec.OpenAPI;
 
 @service(#{ title: "Регистратура" })
 @info(#{ version: "0.0.0" })
-@doc("Minimal application bootstrap. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output.")
+@doc("Booking service API contract. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output.")
 @server("/", "Same origin as the frontend")
 @tagMetadata("Health", #{ description: "Application availability checks" })
+@tagMetadata(
+  "Owner Invitations",
+  #{ description: "Owner-managed secret Invitations" }
+)
+@tagMetadata(
+  "Public Invitations",
+  #{ description: "Public Wisher access by secret token" }
+)
 namespace Registratura;
 
 @doc("Health of the application process, without external dependency checks.")
@@ -20,6 +28,398 @@ model Health {
   status: "ok";
 }
 
+@doc("Meeting format offered by an Invitation.")
+enum Format {
+  @doc("An in-person Meeting at a location.")
+  offline,
+
+  @doc("A phone Meeting where the Wisher calls the Owner.")
+  online,
+}
+
+@doc("Lifecycle state of an Invitation.")
+enum InvitationStatus {
+  @doc("The Invitation can be opened and used for new bookings.")
+  active,
+
+  @doc("The Invitation was permanently withdrawn and only shows its revocation.")
+  revoked,
+}
+
+@doc("Stable machine-readable API error code.")
+enum ErrorCode {
+  @doc("Malformed request syntax or unsupported path/query value.")
+  bad_request,
+
+  @doc("The requested Invitation does not exist.")
+  invitation_not_found,
+
+  @doc("No API resource exists at this path.")
+  not_found,
+
+  @doc("The HTTP method is not supported for this resource.")
+  method_not_allowed,
+
+  @doc("The Invitation revision changed before this write.")
+  invitation_stale,
+
+  @doc("The selected start is unavailable or no longer valid.")
+  slot_unavailable,
+
+  @doc("The Invitation was permanently revoked.")
+  invitation_revoked,
+
+  @doc("The request body exceeds the 64 KiB limit.")
+  request_too_large,
+
+  @doc("The request body is not JSON.")
+  unsupported_media_type,
+
+  @doc("Semantic request validation failed.")
+  validation_failed,
+
+  @doc("An unexpected internal error occurred.")
+  internal_error,
+}
+
+@doc("Stable machine-readable validation error code for a field.")
+enum FieldErrorCode {
+  @doc("A required field is missing or blank.")
+  required,
+
+  @doc("The field value has an invalid shape or format.")
+  invalid,
+
+  @doc("The field value is below its minimum length.")
+  too_short,
+
+  @doc("The field value exceeds its maximum length.")
+  too_long,
+
+  @doc("The field value repeats an earlier value.")
+  duplicate,
+
+  @doc("The field is not allowed for the selected options.")
+  not_allowed,
+
+  @doc("The numeric field is outside its allowed range.")
+  out_of_range,
+}
+
+@doc("One semantic validation violation at a JSON Pointer path.")
+@example(#{ path: "/name", code: FieldErrorCode.required })
+model FieldError {
+  @doc("JSON Pointer to the invalid field; empty string addresses the whole object.")
+  @example("/name")
+  path: string;
+
+  @doc("Stable validation failure code.")
+  @example(FieldErrorCode.required)
+  code: FieldErrorCode;
+}
+
+@doc("Human-safe error details shared by every declared API error.")
+@example(#{
+  code: ErrorCode.validation_failed,
+  message: "Request validation failed",
+  fieldErrors: #[#{ path: "/name", code: FieldErrorCode.required }],
+})
+model ErrorDetail {
+  @doc("Stable machine-readable error code.")
+  @example(ErrorCode.validation_failed)
+  code: ErrorCode;
+
+  @doc("Safe generic description for humans; not intended for machine parsing.")
+  @example("Request validation failed")
+  message: string;
+
+  @doc("Validation details when the error is a semantic validation failure.")
+  @example(#[#{ path: "/name", code: FieldErrorCode.required }])
+  fieldErrors?: FieldError[];
+}
+
+@doc("Common envelope for every declared API error response.")
+@example(#{ error: #{ code: ErrorCode.not_found, message: "Not found" } })
+model ErrorEnvelope {
+  @doc("Error details without stack traces, tokens, or personal data.")
+  @example(#{ code: ErrorCode.not_found, message: "Not found" })
+  error: ErrorDetail;
+}
+
+@doc("HTTP 400 bad request error.")
+@error
+model BadRequest {
+  @doc("HTTP status code.")
+  @example(400)
+  @statusCode
+  statusCode: 400;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("HTTP 404 invitation not found error.")
+@error
+model InvitationNotFound {
+  @doc("HTTP status code.")
+  @example(404)
+  @statusCode
+  statusCode: 404;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("HTTP 410 invitation revoked error.")
+@error
+model InvitationRevoked {
+  @doc("HTTP status code.")
+  @example(410)
+  @statusCode
+  statusCode: 410;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("HTTP 413 request body too large error.")
+@error
+model RequestTooLarge {
+  @doc("HTTP status code.")
+  @example(413)
+  @statusCode
+  statusCode: 413;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("HTTP 415 unsupported media type error.")
+@error
+model UnsupportedMediaType {
+  @doc("HTTP status code.")
+  @example(415)
+  @statusCode
+  statusCode: 415;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("HTTP 422 semantic validation error.")
+@error
+model ValidationFailed {
+  @doc("HTTP status code.")
+  @example(422)
+  @statusCode
+  statusCode: 422;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("HTTP 500 internal error.")
+@error
+model InternalError {
+  @doc("HTTP status code.")
+  @example(500)
+  @statusCode
+  statusCode: 500;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@doc("Mutable Invitation parameters supplied by the Owner on create.")
+@example(#{
+  name: "Подбор времени",
+  description: "Короткое описание",
+  durationsMinutes: #[30, 60],
+  formats: #[Format.offline, Format.online],
+  defaultOfflineLocation: "Офис",
+  ownerPhone: "+79991234567",
+})
+model CreateInvitationInput {
+  @doc("Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.")
+  @example("Подбор времени")
+  name: string;
+
+  @doc("Optional public multiline description of up to 250 Unicode code points.")
+  @example("Короткое описание")
+  description?: string;
+
+  @doc("Nonempty unique positive fixed durations that are multiples of the start grid.")
+  @example(#[30, 60])
+  durationsMinutes: int32[];
+
+  @doc("Nonempty subset of supported formats; exactly one or both formats.")
+  @example(#[Format.offline, Format.online])
+  formats: Format[];
+
+  @doc("Optional default offline location; allowed only when offline format is offered.")
+  @example("Офис")
+  defaultOfflineLocation?: string;
+
+  @doc("Canonical E.164 Owner phone; required only when online format is offered.")
+  @example("+79991234567")
+  ownerPhone?: string;
+}
+
+@doc("Owner-visible Invitation including internal identity and audit timestamps.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  status: InvitationStatus.active,
+  revision: 1,
+  publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+  name: "Подбор времени",
+  description: "Короткое описание",
+  durationsMinutes: #[30, 60],
+  formats: #[Format.offline, Format.online],
+  defaultOfflineLocation: "Офис",
+  ownerPhone: "+79991234567",
+  createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+  updatedAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+})
+model OwnerInvitation {
+  @doc("Opaque internal Invitation identifier.")
+  @example("AAAAAAAAAAAAAAAAAAAAAA")
+  id: string;
+
+  @doc("Current lifecycle state.")
+  @example(InvitationStatus.active)
+  status: InvitationStatus;
+
+  @doc("Monotonic Invitation revision starting at 1.")
+  @example(1)
+  revision: int32;
+
+  @doc("Relative public path formed from the secret token.")
+  @example("/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+  publicPath: string;
+
+  @doc("Internal Owner-facing name.")
+  @example("Подбор времени")
+  name: string;
+
+  @doc("Optional public multiline description.")
+  @example("Короткое описание")
+  description?: string;
+
+  @doc("Offered fixed durations in ascending order.")
+  @example(#[30, 60])
+  durationsMinutes: int32[];
+
+  @doc("Offered formats in canonical offline/online order.")
+  @example(#[Format.offline, Format.online])
+  formats: Format[];
+
+  @doc("Optional default offline location when offline is offered.")
+  @example("Офис")
+  defaultOfflineLocation?: string;
+
+  @doc("Owner phone when online is offered.")
+  @example("+79991234567")
+  ownerPhone?: string;
+
+  @doc("Creation instant in UTC.")
+  @example(utcDateTime.fromISO("2026-12-19T10:00:00Z"))
+  createdAt: utcDateTime;
+
+  @doc("Last modification instant in UTC.")
+  @example(utcDateTime.fromISO("2026-12-19T10:00:00Z"))
+  updatedAt: utcDateTime;
+
+  @doc("Revocation instant in UTC; omitted while active.")
+  @example(utcDateTime.fromISO("2026-12-20T10:00:00Z"))
+  revokedAt?: utcDateTime;
+}
+
+@doc("Owner Invitation collection.")
+@example(#{ invitations: #[] })
+model InvitationList {
+  @doc("All active and revoked Invitations, newest first then by id.")
+  @example(#[])
+  invitations: OwnerInvitation[];
+}
+
+@doc("Inclusive Owner-local booking date window.")
+@example(#{
+  startDate: plainDate.fromISO("2026-12-19"),
+  endDate: plainDate.fromISO("2027-01-01"),
+})
+model BookingWindow {
+  @doc("First bookable Owner-local date.")
+  @example(plainDate.fromISO("2026-12-19"))
+  startDate: plainDate;
+
+  @doc("Last bookable Owner-local date, inclusive.")
+  @example(plainDate.fromISO("2027-01-01"))
+  endDate: plainDate;
+}
+
+@doc("Public Invitation details exposed to a Wisher by secret token.")
+@example(#{
+  revision: 1,
+  description: "Короткое описание",
+  durationsMinutes: #[30, 60],
+  formats: #[Format.offline, Format.online],
+  defaultOfflineLocation: "Офис",
+  ownerPhone: "+79991234567",
+  ownerTimeZone: "Europe/Moscow",
+  bookingWindow: #{
+    startDate: plainDate.fromISO("2026-12-19"),
+    endDate: plainDate.fromISO("2027-01-01"),
+  },
+  startGridMinutes: 15,
+})
+model PublicInvitation {
+  @doc("Current Invitation revision.")
+  @example(1)
+  revision: int32;
+
+  @doc("Optional public multiline description.")
+  @example("Короткое описание")
+  description?: string;
+
+  @doc("Offered fixed durations in ascending order.")
+  @example(#[30, 60])
+  durationsMinutes: int32[];
+
+  @doc("Offered formats in canonical offline/online order.")
+  @example(#[Format.offline, Format.online])
+  formats: Format[];
+
+  @doc("Optional default offline location when offline is offered.")
+  @example("Офис")
+  defaultOfflineLocation?: string;
+
+  @doc("Owner phone when online is offered.")
+  @example("+79991234567")
+  ownerPhone?: string;
+
+  @doc("Owner IANA timezone for interpreting booking dates and times.")
+  @example("Europe/Moscow")
+  ownerTimeZone: string;
+
+  @doc("Inclusive Owner-local booking date window.")
+  @example(#{
+    startDate: plainDate.fromISO("2026-12-19"),
+    endDate: plainDate.fromISO("2027-01-01"),
+  })
+  bookingWindow: BookingWindow;
+
+  @doc("Start grid step in minutes.")
+  @example(15)
+  startGridMinutes: int32;
+}
+
 @route("/api/healthz")
 @get
 @summary("Check that the application is running")
@@ -27,3 +427,117 @@ model Health {
 @tag("Health")
 @opExample(#{ returnType: #{ status: "ok" } })
 op health(): Health;
+
+@route("/api/owner/invitations")
+@post
+@summary("Create an Invitation")
+@doc("Creates an active Invitation with revision 1 and a new secret token.")
+@tag("Owner Invitations")
+@opExample(#{
+  parameters: #{
+    body: #{
+      name: "Подбор времени",
+      description: "Короткое описание",
+      durationsMinutes: #[30, 60],
+      formats: #[Format.offline, Format.online],
+      defaultOfflineLocation: "Офис",
+      ownerPhone: "+79991234567",
+    },
+  },
+  returnType: #{
+    statusCode: 201,
+    body: #{
+      id: "AAAAAAAAAAAAAAAAAAAAAA",
+      status: InvitationStatus.active,
+      revision: 1,
+      publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      name: "Подбор времени",
+      description: "Короткое описание",
+      durationsMinutes: #[30, 60],
+      formats: #[Format.offline, Format.online],
+      defaultOfflineLocation: "Офис",
+      ownerPhone: "+79991234567",
+      createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+      updatedAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+    },
+  },
+})
+op createInvitation(
+  @doc("Invitation parameters to store.")
+  @body
+  body: CreateInvitationInput,
+):
+  | {
+      @doc("Created Invitation.")
+      @statusCode
+      statusCode: 201;
+
+      @doc("Created Owner Invitation.")
+      @body
+      body: OwnerInvitation;
+    }
+  | BadRequest
+  | RequestTooLarge
+  | UnsupportedMediaType
+  | ValidationFailed
+  | InternalError;
+
+@route("/api/owner/invitations")
+@get
+@summary("List Invitations")
+@doc("Returns all active and revoked Invitations ordered by createdAt descending then id.")
+@tag("Owner Invitations")
+@opExample(#{ returnType: #{ invitations: #[] } })
+op listInvitations(): InvitationList | InternalError;
+
+@route("/api/owner/invitations/{invitationId}")
+@get
+@summary("Read one Invitation")
+@doc("Returns one Invitation by internal identifier, including revoked state.")
+@tag("Owner Invitations")
+@opExample(#{
+  parameters: #{ invitationId: "AAAAAAAAAAAAAAAAAAAAAA" },
+  returnType: #{
+    id: "AAAAAAAAAAAAAAAAAAAAAA",
+    status: InvitationStatus.active,
+    revision: 1,
+    publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    name: "Подбор времени",
+    durationsMinutes: #[30],
+    formats: #[Format.offline],
+    createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+    updatedAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+  },
+})
+op getInvitation(
+  @doc("Opaque internal Invitation identifier.")
+  @example("AAAAAAAAAAAAAAAAAAAAAA")
+  @path
+  invitationId: string,
+): OwnerInvitation | InvitationNotFound | InternalError;
+
+@route("/api/public/invitations/{token}")
+@get
+@summary("Read public Invitation details")
+@doc("Returns public parameters for an active Invitation, or its missing/revoked state.")
+@tag("Public Invitations")
+@opExample(#{
+  parameters: #{ token: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" },
+  returnType: #{
+    revision: 1,
+    durationsMinutes: #[30],
+    formats: #[Format.offline],
+    ownerTimeZone: "Europe/Moscow",
+    bookingWindow: #{
+      startDate: plainDate.fromISO("2026-12-19"),
+      endDate: plainDate.fromISO("2027-01-01"),
+    },
+    startGridMinutes: 15,
+  },
+})
+op getPublicInvitation(
+  @doc("Secret Invitation token.")
+  @example("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+  @path
+  token: string,
+): PublicInvitation | InvitationNotFound | InvitationRevoked | InternalError;

@@ -18,7 +18,7 @@ import (
 
 func TestHealth(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(httpserver.New(fstest.MapFS{}))
+	server := httptest.NewServer(testHandler(testStore(t)))
 	defer server.Close()
 
 	response, err := server.Client().Get(server.URL + "/api/healthz")
@@ -110,7 +110,7 @@ func TestRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := httpserver.New(frontend)
+	handler := httpserver.New(frontend, testStore(t))
 	for _, test := range []struct {
 		method string
 		path   string
@@ -142,7 +142,7 @@ func TestSPARoutingBoundary(t *testing.T) {
 		"assets/app.js":   {Data: []byte("console.log('ok')")},
 		"assets/empty.js": {Data: []byte("")},
 	}
-	handler := httpserver.New(frontend)
+	handler := httpserver.New(frontend, testStore(t))
 	for _, test := range []struct {
 		method, path string
 		status       int

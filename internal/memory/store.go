@@ -1,0 +1,241 @@
+// Package memory implements the in-process semantic Store for M0.
+package memory
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/config"
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/domain"
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/store"
+)
+
+const (
+	maxGenerationAttempts = 8
+	invitationIDBytes     = 16
+	tokenBytes            = 32
+)
+
+type Store struct {
+	mu                  sync.RWMutex
+	cfg                 config.Config
+	location            *time.Location
+	clock               store.Clock
+	newID               store.Generator
+	newToken            store.Generator
+	invitationsByID     map[string]domain.Invitation
+	invitationIDByToken map[string]string
+}
+
+type options struct {
+	clock    store.Clock
+	newID    store.Generator
+	newToken store.Generator
+}
+
+type Option func(*options)
+
+func WithClock(clock store.Clock) Option {
+	return func(o *options) {
+		if clock != nil {
+			o.clock = clock
+		}
+	}
+}
+
+func WithIDGenerator(generator store.Generator) Option {
+	return func(o *options) {
+		if generator != nil {
+			o.newID = generator
+		}
+	}
+}
+
+func WithTokenGenerator(generator store.Generator) Option {
+	return func(o *options) {
+		if generator != nil {
+			o.newToken = generator
+		}
+	}
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+// New creates an empty Store. Separate instances share no state.
+func New(cfg config.Config, opts ...Option) *Store {
+	o := options{
+		clock:    systemClock{},
+		newID:    func() (string, error) { return randomBase64(invitationIDBytes) },
+		newToken: func() (string, error) { return randomBase64(tokenBytes) },
+	}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	location, err := time.LoadLocation(cfg.OwnerTimeZone)
+	if err != nil {
+		location = time.UTC
+	}
+	return &Store{
+		cfg:                 cloneConfig(cfg),
+		location:            location,
+		clock:               o.clock,
+		newID:               o.newID,
+		newToken:            o.newToken,
+		invitationsByID:     make(map[string]domain.Invitation),
+		invitationIDByToken: make(map[string]string),
+	}
+}
+
+func randomBase64(size int) (string, error) {
+	bytes := make([]byte, size)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", store.ErrInternal
+	}
+	return base64.RawURLEncoding.EncodeToString(bytes), nil
+}
+
+func (s *Store) CreateInvitation(input domain.CreateInvitationInput) (domain.Invitation, error) {
+	normalized, err := domain.ValidateCreateInvitation(input, domain.ValidationLimits{
+		StartGridMinutes:      s.cfg.StartGridMinutes,
+		LocationMaxCodePoints: s.cfg.LocationMaxCodePoints,
+	})
+	if err != nil {
+		return domain.Invitation{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for attempt := 0; attempt < maxGenerationAttempts; attempt++ {
+		id, err := s.newID()
+		if err != nil {
+			return domain.Invitation{}, store.ErrInternal
+		}
+		token, err := s.newToken()
+		if err != nil {
+			return domain.Invitation{}, store.ErrInternal
+		}
+		_, idExists := s.invitationsByID[id]
+		_, tokenExists := s.invitationIDByToken[token]
+		if idExists || tokenExists {
+			continue
+		}
+		now := s.clock.Now().UTC()
+		invitation := domain.Invitation{
+			ID:                     id,
+			Token:                  token,
+			Status:                 domain.StatusActive,
+			Revision:               1,
+			Name:                   normalized.Name,
+			Description:            domain.CloneString(normalized.Description),
+			DurationsMinutes:       append([]int(nil), normalized.DurationsMinutes...),
+			Formats:                append([]domain.Format(nil), normalized.Formats...),
+			DefaultOfflineLocation: domain.CloneString(normalized.DefaultOfflineLocation),
+			OwnerPhone:             domain.CloneString(normalized.OwnerPhone),
+			CreatedAt:              now,
+			UpdatedAt:              now,
+		}
+		s.invitationsByID[id] = invitation
+		s.invitationIDByToken[token] = id
+		return invitation.Clone(), nil
+	}
+	return domain.Invitation{}, store.ErrInternal
+}
+
+func (s *Store) ListInvitations() ([]domain.Invitation, error) {
+	s.mu.RLock()
+	list := make([]domain.Invitation, 0, len(s.invitationsByID))
+	for _, invitation := range s.invitationsByID {
+		list = append(list, invitation.Clone())
+	}
+	s.mu.RUnlock()
+	sort.Slice(list, func(i, j int) bool {
+		if !list[i].CreatedAt.Equal(list[j].CreatedAt) {
+			return list[i].CreatedAt.After(list[j].CreatedAt)
+		}
+		return list[i].ID < list[j].ID
+	})
+	return list, nil
+}
+
+func (s *Store) GetInvitation(id string) (domain.Invitation, error) {
+	s.mu.RLock()
+	invitation, ok := s.invitationsByID[id]
+	s.mu.RUnlock()
+	if !ok {
+		return domain.Invitation{}, domain.ErrInvitationNotFound
+	}
+	return invitation.Clone(), nil
+}
+
+func (s *Store) RevokeInvitation(id string) (domain.Invitation, error) {
+	s.mu.Lock()
+	invitation, ok := s.invitationsByID[id]
+	if !ok {
+		s.mu.Unlock()
+		return domain.Invitation{}, domain.ErrInvitationNotFound
+	}
+	if invitation.Status == domain.StatusRevoked {
+		s.mu.Unlock()
+		return invitation.Clone(), nil
+	}
+	now := s.clock.Now().UTC()
+	revokedAt := now
+	invitation.Status = domain.StatusRevoked
+	invitation.Revision++
+	invitation.UpdatedAt = now
+	invitation.RevokedAt = &revokedAt
+	s.invitationsByID[id] = invitation
+	s.mu.Unlock()
+	return invitation.Clone(), nil
+}
+
+func (s *Store) GetPublicInvitation(token string) (domain.PublicInvitation, error) {
+	s.mu.RLock()
+	id, ok := s.invitationIDByToken[token]
+	if !ok {
+		s.mu.RUnlock()
+		return domain.PublicInvitation{}, domain.ErrInvitationNotFound
+	}
+	invitation, ok := s.invitationsByID[id]
+	if !ok {
+		s.mu.RUnlock()
+		return domain.PublicInvitation{}, domain.ErrInvitationNotFound
+	}
+	if invitation.Status == domain.StatusRevoked {
+		s.mu.RUnlock()
+		return domain.PublicInvitation{}, domain.ErrInvitationRevoked
+	}
+	now := s.clock.Now().In(s.location)
+	s.mu.RUnlock()
+
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.location)
+	end := start.AddDate(0, 0, s.cfg.BookingWindowDays-1)
+	return domain.PublicInvitation{
+		Revision:               invitation.Revision,
+		Description:            domain.CloneString(invitation.Description),
+		DurationsMinutes:       append([]int(nil), invitation.DurationsMinutes...),
+		Formats:                append([]domain.Format(nil), invitation.Formats...),
+		DefaultOfflineLocation: domain.CloneString(invitation.DefaultOfflineLocation),
+		OwnerPhone:             domain.CloneString(invitation.OwnerPhone),
+		OwnerTimeZone:          s.cfg.OwnerTimeZone,
+		BookingWindow: domain.BookingWindow{
+			StartDate: start.Format("2006-01-02"),
+			EndDate:   end.Format("2006-01-02"),
+		},
+		StartGridMinutes: s.cfg.StartGridMinutes,
+	}, nil
+}
+
+func cloneConfig(cfg config.Config) config.Config {
+	clone := cfg
+	clone.WorkingHours = make(map[string][]config.Interval, len(cfg.WorkingHours))
+	for day, intervals := range cfg.WorkingHours {
+		clone.WorkingHours[day] = append([]config.Interval(nil), intervals...)
+	}
+	clone.StopSlots = append([]config.StopSlot(nil), cfg.StopSlots...)
+	return clone
+}
