@@ -6,7 +6,22 @@ import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import App from "./App";
 
-const server = setupServer(http.get("/api/healthz", () => HttpResponse.json({ status: "ok" })));
+const server = setupServer(
+  http.get("/api/healthz", () => HttpResponse.json({ status: "ok" })),
+  http.get("/api/owner/invitations", () => HttpResponse.json({ invitations: [] })),
+  http.get("/api/owner/invitations/:id", () =>
+    HttpResponse.json(
+      { error: { code: "invitation_not_found", message: "Invitation not found" } },
+      { status: 404 },
+    ),
+  ),
+  http.get("/api/public/invitations/:token", () =>
+    HttpResponse.json(
+      { error: { code: "invitation_not_found", message: "Invitation not found" } },
+      { status: 404 },
+    ),
+  ),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
