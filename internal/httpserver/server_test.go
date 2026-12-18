@@ -173,7 +173,11 @@ func TestSPARoutingBoundary(t *testing.T) {
 			result := httptest.NewRecorder()
 			handler.ServeHTTP(result, httptest.NewRequest(test.method, test.path, nil))
 			response := result.Result()
-			defer response.Body.Close()
+			defer func() {
+				if err := response.Body.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
 			body, err := io.ReadAll(response.Body)
 			if err != nil {
 				t.Fatal(err)
