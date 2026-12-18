@@ -1,6 +1,11 @@
 import { Button } from "@/components/ui/button";
+import { M0UxPrototype } from "@/prototype/m0-ux/M0UxPrototype";
 
 function App() {
+  if (window.location.pathname.startsWith("/prototype/m0-ux")) {
+    return <M0UxPrototype />;
+  }
+
   return (
     <div className="min-h-svh overflow-hidden bg-background text-foreground">
       <header className="mx-auto w-full max-w-7xl px-6 py-7 sm:px-10 sm:py-9">
