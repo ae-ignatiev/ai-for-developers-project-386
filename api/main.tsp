@@ -695,3 +695,69 @@ op getPublicInvitation(
   @path
   token: string,
 ): PublicInvitation | InvitationNotFound | InvitationRevoked | InternalError;
+
+@doc("Free public starts for one Owner-local date and one offered duration.")
+@example(#{
+  revision: 1,
+  date: plainDate.fromISO("2026-12-22"),
+  durationMinutes: 60,
+  starts: #[offsetDateTime.fromISO("2026-12-22T09:00:00+03:00")],
+})
+model PublicAvailability {
+  @doc("Invitation revision the starts were computed for.")
+  @example(1)
+  revision: int32;
+
+  @doc("Requested Owner-local booking date.")
+  @example(plainDate.fromISO("2026-12-22"))
+  date: plainDate;
+
+  @doc("Requested offered duration in minutes.")
+  @example(60)
+  durationMinutes: int32;
+
+  @doc("Free public starts in the Owner time zone, ascending; empty when no start is free.")
+  @example(#[offsetDateTime.fromISO("2026-12-22T09:00:00+03:00")])
+  starts: offsetDateTime[];
+}
+
+@route("/api/public/invitations/{token}/availability")
+@get
+@summary("Read free starts for a date and duration")
+@doc("Returns only free public starts for an active Invitation; unavailable candidates are omitted without reasons.")
+@tag("Public Invitations")
+@opExample(#{
+  parameters: #{
+    token: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    date: plainDate.fromISO("2026-12-22"),
+    durationMinutes: 60,
+  },
+  returnType: #{
+    revision: 1,
+    date: plainDate.fromISO("2026-12-22"),
+    durationMinutes: 60,
+    starts: #[offsetDateTime.fromISO("2026-12-22T09:00:00+03:00")],
+  },
+})
+op getPublicAvailability(
+  @doc("Secret Invitation token.")
+  @example("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+  @path
+  token: string,
+
+  @doc("Owner-local booking date to list free starts for.")
+  @example(plainDate.fromISO("2026-12-22"))
+  @query
+  date: plainDate,
+
+  @doc("Offered Meeting duration in minutes.")
+  @example(60)
+  @query
+  durationMinutes: int32,
+):
+  | PublicAvailability
+  | BadRequest
+  | InvitationNotFound
+  | InvitationRevoked
+  | ValidationFailed
+  | InternalError;

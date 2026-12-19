@@ -23,6 +23,7 @@ type Store struct {
 	mu                  sync.RWMutex
 	cfg                 config.Config
 	location            *time.Location
+	rules               domain.AvailabilityRules
 	clock               store.Clock
 	newID               store.Generator
 	newToken            store.Generator
@@ -83,6 +84,7 @@ func New(cfg config.Config, opts ...Option) *Store {
 	return &Store{
 		cfg:                 cloneConfig(cfg),
 		location:            location,
+		rules:               buildAvailabilityRules(cfg, location),
 		clock:               o.clock,
 		newID:               o.newID,
 		newToken:            o.newToken,
@@ -266,6 +268,91 @@ func (s *Store) GetPublicInvitation(token string) (domain.PublicInvitation, erro
 		},
 		StartGridMinutes: s.cfg.StartGridMinutes,
 	}, nil
+}
+
+// GetPublicAvailability returns the free public starts for one Owner-local date
+// and offered duration of an active Invitation. Exactly one clock read happens
+// per call, after the store lock is acquired. Unknown and revoked tokens keep
+// their public lookup errors; an unoffered duration fails /durationMinutes.
+func (s *Store) GetPublicAvailability(token string, date string, durationMinutes int) (domain.PublicAvailability, error) {
+	s.mu.RLock()
+	id, ok := s.invitationIDByToken[token]
+	if !ok {
+		s.mu.RUnlock()
+		return domain.PublicAvailability{}, domain.ErrInvitationNotFound
+	}
+	invitation, ok := s.invitationsByID[id]
+	if !ok {
+		s.mu.RUnlock()
+		return domain.PublicAvailability{}, domain.ErrInvitationNotFound
+	}
+	if invitation.Status == domain.StatusRevoked {
+		s.mu.RUnlock()
+		return domain.PublicAvailability{}, domain.ErrInvitationRevoked
+	}
+	now := s.clock.Now()
+	revision := invitation.Revision
+	durations := append([]int(nil), invitation.DurationsMinutes...)
+	s.mu.RUnlock()
+
+	if !domain.OffersDuration(durations, durationMinutes) {
+		return domain.PublicAvailability{}, &domain.ValidationError{
+			Fields: []domain.FieldError{{Path: "/durationMinutes", Code: domain.FieldNotAllowed}},
+		}
+	}
+	starts, err := domain.AvailableStarts(domain.AvailabilityQuery{
+		Rules:            s.rules,
+		Now:              now,
+		OfferedDurations: durations,
+		Busy:             []domain.TimeInterval{},
+	}, date, durationMinutes)
+	if err != nil {
+		return domain.PublicAvailability{}, err
+	}
+	return domain.PublicAvailability{
+		Revision:        revision,
+		Date:            date,
+		DurationMinutes: durationMinutes,
+		Starts:          starts,
+	}, nil
+}
+
+// buildAvailabilityRules projects the immutable Owner config onto the single
+// availability predicate. Invalid wall-clock values are skipped here because
+// config.Load already validates every input path.
+func buildAvailabilityRules(cfg config.Config, location *time.Location) domain.AvailabilityRules {
+	rules := domain.AvailabilityRules{
+		Location:          location,
+		BookingWindowDays: cfg.BookingWindowDays,
+		StartGridMinutes:  cfg.StartGridMinutes,
+		StopSlots:         make([]domain.StopSlot, 0, len(cfg.StopSlots)),
+	}
+	for name, intervals := range cfg.WorkingHours {
+		weekday, ok := config.Weekday(name)
+		if !ok {
+			continue
+		}
+		for _, interval := range intervals {
+			if bounds, ok := configInterval(interval); ok {
+				rules.WorkingHours[weekday] = append(rules.WorkingHours[weekday], bounds)
+			}
+		}
+	}
+	for _, stop := range cfg.StopSlots {
+		if bounds, ok := configInterval(stop.Interval); ok {
+			rules.StopSlots = append(rules.StopSlots, domain.StopSlot{Date: stop.Date, MinuteInterval: bounds})
+		}
+	}
+	return rules
+}
+
+func configInterval(interval config.Interval) (domain.MinuteInterval, bool) {
+	start, okStart := config.Minutes(interval.Start)
+	end, okEnd := config.Minutes(interval.End)
+	if !okStart || !okEnd || start < 0 || start >= end || end > 1440 {
+		return domain.MinuteInterval{}, false
+	}
+	return domain.MinuteInterval{Start: start, End: end}, true
 }
 
 func cloneConfig(cfg config.Config) config.Config {

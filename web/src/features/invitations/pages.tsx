@@ -15,6 +15,7 @@ import {
   useRevokeInvitation,
 } from "../../api/query";
 import { Button } from "@/components/ui/button";
+import { BookingWizard } from "../booking/wizard";
 import { CopyInvitationLink } from "./copy-link";
 import { InvitationFields } from "./fields";
 import { initialInvitationFormState, invitationFormReducer, toCreateInvitationInput } from "./form";
@@ -314,9 +315,13 @@ export function PublicInvitationPage() {
   const query = usePublicInvitation(token);
   const notFound = query.error instanceof ApiError && query.error.status === 404;
   const revoked = query.error instanceof ApiError && query.error.status === 410;
+  // The wizard is local screen state; switching tokens leaves it closed again.
+  const [wizardToken, setWizardToken] = useState<string | null>(null);
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-6 sm:p-10">
+    <main
+      className={`mx-auto space-y-6 p-6 sm:p-10 ${wizardToken === token ? "max-w-5xl" : "max-w-2xl"}`}
+    >
       <div className="space-y-2">
         <p className="text-sm font-medium text-muted-foreground">Регистратура</p>
         <h1 className="text-3xl font-semibold">Запись на встречу</h1>
@@ -344,14 +349,27 @@ export function PublicInvitationPage() {
             onRetry={() => void query.refetch()}
           />
         )
+      ) : wizardToken === token ? (
+        <BookingWizard
+          key={query.data.revision}
+          token={token}
+          invitation={query.data}
+          onExit={() => setWizardToken(null)}
+        />
       ) : (
-        <PublicInvitationDetails invitation={query.data} />
+        <PublicInvitationDetails invitation={query.data} onStart={() => setWizardToken(token)} />
       )}
     </main>
   );
 }
 
-function PublicInvitationDetails({ invitation }: { invitation: PublicInvitation }) {
+function PublicInvitationDetails({
+  invitation,
+  onStart,
+}: {
+  invitation: PublicInvitation;
+  onStart: () => void;
+}) {
   return (
     <article className="space-y-6 rounded-xl border border-border bg-card p-4 sm:p-6">
       {invitation.description ? (
@@ -389,6 +407,9 @@ function PublicInvitationDetails({ invitation }: { invitation: PublicInvitation 
           ))}
         </ul>
       </section>
+      <Button type="button" onClick={onStart}>
+        Выбрать время
+      </Button>
     </article>
   );
 }

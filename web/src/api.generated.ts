@@ -112,6 +112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/invitations/{token}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read free starts for a date and duration
+         * @description Returns only free public starts for an active Invitation; unavailable candidates are omitted without reasons.
+         */
+        get: operations["getPublicAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -411,6 +431,44 @@ export interface components {
              * @example 2026-12-20T10:00:00Z
              */
             revokedAt?: string;
+        };
+        /**
+         * @description Free public starts for one Owner-local date and one offered duration.
+         * @example {
+         *       "revision": 1,
+         *       "date": "2026-12-22",
+         *       "durationMinutes": 60,
+         *       "starts": [
+         *         "2026-12-22T09:00:00+03:00"
+         *       ]
+         *     }
+         */
+        PublicAvailability: {
+            /**
+             * Format: int32
+             * @description Invitation revision the starts were computed for.
+             * @example 1
+             */
+            revision: number;
+            /**
+             * Format: date
+             * @description Requested Owner-local booking date.
+             * @example 2026-12-22
+             */
+            date: string;
+            /**
+             * Format: int32
+             * @description Requested offered duration in minutes.
+             * @example 60
+             */
+            durationMinutes: number;
+            /**
+             * @description Free public starts in the Owner time zone, ascending; empty when no start is free.
+             * @example [
+             *       "2026-12-22T09:00:00+03:00"
+             *     ]
+             */
+            starts: string[];
         };
         /**
          * @description Public Invitation details exposed to a Wisher by secret token.
@@ -1046,6 +1104,89 @@ export interface operations {
             };
             /** @description HTTP 410 invitation revoked error. */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getPublicAvailability: {
+        parameters: {
+            query: {
+                /** @description Owner-local booking date to list free starts for. */
+                date: string;
+                /** @description Offered Meeting duration in minutes. */
+                durationMinutes: number;
+            };
+            header?: never;
+            path: {
+                /** @description Secret Invitation token. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "revision": 1,
+                     *       "date": "2026-12-22",
+                     *       "durationMinutes": 60,
+                     *       "starts": [
+                     *         "2026-12-22T09:00:00+03:00"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PublicAvailability"];
+                };
+            };
+            /** @description HTTP 400 bad request error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 410 invitation revoked error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 422 semantic validation error. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

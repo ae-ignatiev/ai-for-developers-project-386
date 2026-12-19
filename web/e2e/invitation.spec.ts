@@ -63,6 +63,7 @@ test("Owner edits an Invitation and revokes it after explicit confirmation", asy
   await page.getByRole("link", { name: "Создать приглашение" }).click();
   await page.getByLabel("Название (только для владельца)").fill(name);
   await page.getByRole("button", { name: "Создать приглашение" }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/owner\/invitations\/[^/]+$/);
   const detailUrl = page.url();
   const origin = new URL(detailUrl).origin;

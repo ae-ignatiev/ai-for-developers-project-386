@@ -581,6 +581,119 @@
           "Public Invitations"
         ]
       }
+    },
+    "/api/public/invitations/{token}/availability": {
+      "get": {
+        "operationId": "getPublicAvailability",
+        "summary": "Read free starts for a date and duration",
+        "description": "Returns only free public starts for an active Invitation; unavailable candidates are omitted without reasons.",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Secret Invitation token.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "description": "Owner-local booking date to list free starts for.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "explode": false
+          },
+          {
+            "name": "durationMinutes",
+            "in": "query",
+            "required": true,
+            "description": "Offered Meeting duration in minutes.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAvailability"
+                },
+                "example": {
+                  "revision": 1,
+                  "date": "2026-12-22",
+                  "durationMinutes": 60,
+                  "starts": [
+                    "2026-12-22T09:00:00+03:00"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 bad request error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "HTTP 410 invitation revoked error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 semantic validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Public Invitations"
+        ]
+      }
     }
   },
   "components": {
@@ -988,6 +1101,55 @@
           "ownerPhone": "+79991234567",
           "createdAt": "2026-12-19T10:00:00Z",
           "updatedAt": "2026-12-19T10:00:00Z"
+        }
+      },
+      "PublicAvailability": {
+        "type": "object",
+        "required": [
+          "revision",
+          "date",
+          "durationMinutes",
+          "starts"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Invitation revision the starts were computed for.",
+            "example": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Requested Owner-local booking date.",
+            "example": "2026-12-22"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Requested offered duration in minutes.",
+            "example": 60
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Free public starts in the Owner time zone, ascending; empty when no start is free.",
+            "example": [
+              "2026-12-22T09:00:00+03:00"
+            ]
+          }
+        },
+        "description": "Free public starts for one Owner-local date and one offered duration.",
+        "example": {
+          "revision": 1,
+          "date": "2026-12-22",
+          "durationMinutes": 60,
+          "starts": [
+            "2026-12-22T09:00:00+03:00"
+          ]
         }
       },
       "PublicInvitation": {

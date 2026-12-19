@@ -23,4 +23,5 @@ type Store interface {
 	UpdateInvitation(id string, input domain.UpdateInvitationInput) (domain.Invitation, error)
 	RevokeInvitation(id string) (domain.Invitation, error)
 	GetPublicInvitation(token string) (domain.PublicInvitation, error)
+	GetPublicAvailability(token string, date string, durationMinutes int) (domain.PublicAvailability, error)
 }

@@ -255,6 +255,9 @@ async function seedCache(client: ReturnType<typeof createQueryClient>) {
     ),
     http.get("/api/owner/invitations/id-1", () => HttpResponse.json(ownerInvitation())),
     http.get("/api/public/invitations/token-1", () => HttpResponse.json(publicInvitation())),
+    http.get("/api/public/invitations/token-1/availability", () =>
+      HttpResponse.json({ revision: 1, date: "2026-12-22", durationMinutes: 30, starts: [] }),
+    ),
     http.put("/api/owner/invitations/id-1", () =>
       HttpResponse.json(ownerInvitation({ revision: 2 })),
     ),
@@ -274,10 +277,14 @@ async function seedCache(client: ReturnType<typeof createQueryClient>) {
     queryKey: queryKeys.publicInvitation("token-1"),
     queryFn: () => api.getPublicInvitation("token-1"),
   });
+  await client.prefetchQuery({
+    queryKey: queryKeys.availability("token-1", "2026-12-22", 30),
+    queryFn: () => api.getPublicAvailability("token-1", "2026-12-22", 30),
+  });
 }
 
 describe("edit and revoke cache maintenance (FE-005)", () => {
-  it("invalidates owner list, owner detail, and public metadata on edit", async () => {
+  it("invalidates owner list, owner detail, and public metadata and availability on edit", async () => {
     const client = createQueryClient({ retryDelay: 0 });
     await seedCache(client);
     renderWithClient(client, <MutationProbe />);
@@ -288,6 +295,9 @@ describe("edit and revoke cache maintenance (FE-005)", () => {
       expect(client.getQueryState(queryKeys.invitations)?.isInvalidated).toBe(true);
       expect(client.getQueryState(queryKeys.invitation("id-1"))?.isInvalidated).toBe(true);
       expect(client.getQueryState(queryKeys.publicInvitation("token-1"))?.isInvalidated).toBe(true);
+      expect(
+        client.getQueryState(queryKeys.availability("token-1", "2026-12-22", 30))?.isInvalidated,
+      ).toBe(true);
     });
   });
 
@@ -303,6 +313,9 @@ describe("edit and revoke cache maintenance (FE-005)", () => {
       expect(client.getQueryState(queryKeys.invitation("id-1"))?.isInvalidated).toBe(true);
       expect(
         client.getQueryCache().find({ queryKey: queryKeys.publicInvitation("token-1") }),
+      ).toBeUndefined();
+      expect(
+        client.getQueryState(queryKeys.availability("token-1", "2026-12-22", 30)),
       ).toBeUndefined();
     });
   });
