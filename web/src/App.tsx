@@ -9,6 +9,7 @@ import {
   PublicInvitationPage,
 } from "./features/invitations/pages";
 import { EditInvitationPage } from "./features/invitations/editor";
+import { CalendarPage, DashboardPage } from "./features/owner-schedule/pages";
 
 function OwnerLayout() {
   return (
@@ -99,8 +100,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/owner" element={<OwnerLayout />}>
-          <Route index element={<Page title="Главная" />} />
-          <Route path="calendar" element={<Page title="Календарь" />} />
+          <Route index element={<DashboardPage />} />
+          <Route path="calendar" element={<CalendarPage />} />
           <Route path="invitations" element={<InvitationsPage />} />
           <Route path="invitations/new" element={<CreateInvitationPage />} />
           <Route path="invitations/:id/edit" element={<EditInvitationPage />} />
