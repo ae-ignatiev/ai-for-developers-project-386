@@ -24,6 +24,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Owner's Calendar for a month
+         * @description Returns Meetings grouped by their Owner-local start month. Any valid month is allowed; defaults to the current Owner-local month.
+         */
+        get: operations["getCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Owner's agenda for today
+         * @description Returns Meetings starting on today's date in the Owner time zone.
+         */
+        get: operations["getDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/invitations": {
         parameters: {
             query?: never;
@@ -178,6 +218,40 @@ export interface components {
             endDate: string;
         };
         /**
+         * @description Meetings in the requested Calendar month.
+         * @example {
+         *       "ownerTimeZone": "Europe/Moscow",
+         *       "currentDate": "2026-12-22",
+         *       "month": "2027-01",
+         *       "meetings": []
+         *     }
+         */
+        Calendar: {
+            /**
+             * @description Owner IANA time zone for interpreting Meeting dates and times.
+             * @example Europe/Moscow
+             */
+            ownerTimeZone: string;
+            /**
+             * Format: date
+             * @description Current date in the Owner time zone.
+             * @example 2026-12-22
+             */
+            currentDate: string;
+            /**
+             * @description Selected Owner-local month, independent of the public booking window.
+             * @example 2027-01
+             */
+            month: components["schemas"]["CalendarMonth"];
+            /**
+             * @description Meetings with an Owner-local start date in the selected month, sorted by start instant then id.
+             * @example []
+             */
+            meetings: components["schemas"]["OwnerMeeting"][];
+        };
+        /** @description A calendar month in canonical YYYY-MM form, with year from 0001 to 9999. */
+        CalendarMonth: string;
+        /**
          * @description Mutable Invitation parameters supplied by the Owner on create.
          * @example {
          *       "name": "Подбор времени",
@@ -231,6 +305,32 @@ export interface components {
              * @example +79991234567
              */
             ownerPhone?: string;
+        };
+        /**
+         * @description Current date and Meetings in the Owner's agenda.
+         * @example {
+         *       "ownerTimeZone": "Europe/Moscow",
+         *       "currentDate": "2026-12-22",
+         *       "meetings": []
+         *     }
+         */
+        Dashboard: {
+            /**
+             * @description Owner IANA time zone for interpreting Meeting dates and times.
+             * @example Europe/Moscow
+             */
+            ownerTimeZone: string;
+            /**
+             * Format: date
+             * @description Current date in the Owner time zone.
+             * @example 2026-12-22
+             */
+            currentDate: string;
+            /**
+             * @description Meetings starting on the current Owner-local date, sorted by start instant then id.
+             * @example []
+             */
+            meetings: components["schemas"]["OwnerMeeting"][];
         };
         /**
          * @description Stable machine-readable API error code.
@@ -574,6 +674,63 @@ export interface components {
              */
             revokedAt?: string;
         };
+        /** @description An offline Meeting snapshot visible to the Owner. */
+        OwnerMeeting: {
+            /**
+             * @description Opaque Meeting identifier.
+             * @example AAAAAAAAAAAAAAAAAAAAAA
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Booked start in the Owner time zone.
+             * @example 2026-12-22T09:00:00+03:00
+             */
+            start: string;
+            /**
+             * Format: date-time
+             * @description End computed by the server, in the Owner time zone.
+             * @example 2026-12-22T09:30:00+03:00
+             */
+            end: string;
+            /**
+             * Format: int32
+             * @description Booked duration in elapsed minutes.
+             * @example 30
+             */
+            durationMinutes: number;
+            /**
+             * @description Saved Meeting title.
+             * @example Обсуждение
+             */
+            title: string;
+            /**
+             * @description Saved Wisher name.
+             * @example Анна
+             */
+            wisherName: string;
+            /**
+             * @description Saved optional comment.
+             * @example Буду у входа
+             */
+            comment?: string;
+            /**
+             * @description One in-person Meeting.
+             * @example offline
+             * @enum {string}
+             */
+            format: "offline";
+            /**
+             * @description Saved snapshot of the final location.
+             * @example Кафе
+             */
+            location: string;
+            /**
+             * @description Opaque identifier of the Invitation used to book this Meeting.
+             * @example BBBBBBBBBBBBBBBBBBBBBB
+             */
+            invitationId: string;
+        };
         /**
          * @description Free public starts for one Owner-local date and one offered duration.
          * @example {
@@ -785,6 +942,91 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    getCalendar: {
+        parameters: {
+            query?: {
+                /** @description Requested month; omit for the current Owner-local month. */
+                month?: components["schemas"]["CalendarMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "ownerTimeZone": "Europe/Moscow",
+                     *       "currentDate": "2026-12-22",
+                     *       "month": "2027-01",
+                     *       "meetings": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Calendar"];
+                };
+            };
+            /** @description HTTP 400 bad request error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "ownerTimeZone": "Europe/Moscow",
+                     *       "currentDate": "2026-12-22",
+                     *       "meetings": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
         };

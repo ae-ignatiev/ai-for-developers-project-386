@@ -12,11 +12,17 @@ import {
   publicInvitation,
 } from "../test/fixtures";
 import { ApiError, NetworkError, api, isAbortError } from "./client";
+import type { Calendar, Dashboard, MeetingConfirmation, OwnerMeeting } from "./client";
 import {
   createQueryClient,
   queryKeys,
+  useAvailability,
+  useCalendar,
   useCreateInvitation,
+  useCreateMeeting,
+  useDashboard,
   useInvitations,
+  usePublicInvitation,
   useRevokeInvitation,
   useUpdateInvitation,
 } from "./query";
@@ -100,6 +106,107 @@ function ListProbe() {
 function renderWithClient(client: ReturnType<typeof createQueryClient>, ui: ReactNode) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
+
+it("refreshes both Owner views and all active availability after booking without reloading public metadata", async () => {
+  const date = "2026-12-21";
+  const start = "2026-12-21T09:00:00+03:00";
+  const meeting: MeetingConfirmation = {
+    id: "meeting",
+    title: "Забронированная встреча",
+    wisherName: "Анна",
+    format: "offline",
+    start,
+    end: "2026-12-21T09:30:00+03:00",
+    durationMinutes: 30,
+    location: "Кафе",
+  };
+  const ownerMeeting: OwnerMeeting = { ...meeting, invitationId: "invitation" };
+  let booked = false;
+  let metadataReads = 0;
+  let otherAvailabilityReads = 0;
+  let release: () => void = () => undefined;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const schedule = (): Dashboard => ({
+    currentDate: date,
+    ownerTimeZone: "Europe/Moscow",
+    meetings: booked ? [ownerMeeting] : [],
+  });
+
+  server.use(
+    http.get("/api/public/invitations/booking-token", () => {
+      metadataReads++;
+      return HttpResponse.json(publicInvitation());
+    }),
+    http.get("/api/public/invitations/:token/availability", async ({ params, request }) => {
+      const starts = booked ? [] : [start];
+      if (params.token === "other-token" && ++otherAvailabilityReads === 1) {
+        await pending;
+      }
+      const durationMinutes = Number(new URL(request.url).searchParams.get("durationMinutes"));
+      return HttpResponse.json({ date, durationMinutes, starts, revision: 1 });
+    }),
+    http.get("/api/owner/dashboard", () => HttpResponse.json(schedule())),
+    http.get("/api/owner/calendar", () =>
+      HttpResponse.json<Calendar>({ ...schedule(), month: "2026-12" }),
+    ),
+    http.post("/api/public/invitations/booking-token/meetings", () => {
+      booked = true;
+      return HttpResponse.json(meeting, { status: 201 });
+    }),
+  );
+
+  function BookingAndReaders() {
+    const metadata = usePublicInvitation("booking-token");
+    const first = useAvailability("booking-token", date, 30);
+    const second = useAvailability("other-token", date, 60);
+    const dashboard = useDashboard();
+    const calendar = useCalendar("2026-12");
+    const booking = useCreateMeeting("booking-token");
+    return (
+      <>
+        <p>public:{metadata.data?.revision}</p>
+        <p>booked-token:{first.data?.starts.length}</p>
+        <p>other-token:{second.data?.starts.length}</p>
+        <p>agenda:{dashboard.data?.meetings.length}</p>
+        <p>month:{calendar.data?.meetings.length}</p>
+        <button
+          type="button"
+          onClick={() =>
+            booking.mutate({
+              expectedRevision: 1,
+              start,
+              durationMinutes: 30,
+              format: "offline",
+              title: meeting.title,
+              wisherName: meeting.wisherName,
+              location: meeting.location,
+            })
+          }
+        >
+          Book
+        </button>
+      </>
+    );
+  }
+
+  try {
+    renderWithClient(createQueryClient({ retryDelay: 0 }), <BookingAndReaders />);
+    for (const text of ["public:1", "booked-token:1", "agenda:0", "month:0"]) {
+      expect(await screen.findByText(text)).toBeVisible();
+    }
+    await waitFor(() => expect(otherAvailabilityReads).toBe(1));
+    await userEvent.click(screen.getByRole("button", { name: "Book" }));
+    for (const text of ["agenda:1", "month:1", "booked-token:0", "other-token:0"]) {
+      expect(await screen.findByText(text)).toBeVisible();
+    }
+    expect(otherAvailabilityReads).toBe(2);
+    expect(metadataReads).toBe(1);
+  } finally {
+    release();
+  }
+});
 
 describe("GET retry policy", () => {
   it("retries once for a network error", async () => {

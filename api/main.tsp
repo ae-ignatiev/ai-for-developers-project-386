@@ -10,6 +10,7 @@ using TypeSpec.OpenAPI;
 @doc("Booking service API contract. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output.")
 @server("/", "Same origin as the frontend")
 @tagMetadata("Health", #{ description: "Application availability checks" })
+@tagMetadata("Owner Schedule", #{ description: "Owner agenda and Calendar" })
 @tagMetadata(
   "Owner Invitations",
   #{ description: "Owner-managed secret Invitations" }
@@ -534,6 +535,99 @@ op createInvitation(
   | UnsupportedMediaType
   | ValidationFailed
   | InternalError;
+
+@doc("An offline Meeting snapshot visible to the Owner.")
+model OwnerMeeting {
+  ...OfflineMeetingConfirmation;
+
+  @doc("Opaque identifier of the Invitation used to book this Meeting.")
+  @example("BBBBBBBBBBBBBBBBBBBBBB")
+  invitationId: string;
+}
+
+@doc("Current date and Meetings in the Owner's agenda.")
+@example(#{
+  ownerTimeZone: "Europe/Moscow",
+  currentDate: plainDate.fromISO("2026-12-22"),
+  meetings: #[],
+})
+model Dashboard {
+  @doc("Owner IANA time zone for interpreting Meeting dates and times.")
+  @example("Europe/Moscow")
+  ownerTimeZone: string;
+
+  @doc("Current date in the Owner time zone.")
+  @example(plainDate.fromISO("2026-12-22"))
+  currentDate: plainDate;
+
+  @doc("Meetings starting on the current Owner-local date, sorted by start instant then id.")
+  @example(#[])
+  meetings: OwnerMeeting[];
+}
+
+@doc("A calendar month in canonical YYYY-MM form, with year from 0001 to 9999.")
+@pattern("^[0-9]{4}-(0[1-9]|1[0-2])$")
+scalar CalendarMonth extends string;
+
+@doc("Meetings in the requested Calendar month.")
+@example(#{
+  ownerTimeZone: "Europe/Moscow",
+  currentDate: plainDate.fromISO("2026-12-22"),
+  month: "2027-01",
+  meetings: #[],
+})
+model Calendar {
+  @doc("Owner IANA time zone for interpreting Meeting dates and times.")
+  @example("Europe/Moscow")
+  ownerTimeZone: string;
+
+  @doc("Current date in the Owner time zone.")
+  @example(plainDate.fromISO("2026-12-22"))
+  currentDate: plainDate;
+
+  @doc("Selected Owner-local month, independent of the public booking window.")
+  @example("2027-01")
+  month: CalendarMonth;
+
+  @doc("Meetings with an Owner-local start date in the selected month, sorted by start instant then id.")
+  @example(#[])
+  meetings: OwnerMeeting[];
+}
+
+@route("/api/owner/dashboard")
+@get
+@summary("Read the Owner's agenda for today")
+@doc("Returns Meetings starting on today's date in the Owner time zone.")
+@tag("Owner Schedule")
+@opExample(#{
+  returnType: #{
+    ownerTimeZone: "Europe/Moscow",
+    currentDate: plainDate.fromISO("2026-12-22"),
+    meetings: #[],
+  },
+})
+op getDashboard(): Dashboard | InternalError;
+
+@route("/api/owner/calendar")
+@get
+@summary("Read the Owner's Calendar for a month")
+@doc("Returns Meetings grouped by their Owner-local start month. Any valid month is allowed; defaults to the current Owner-local month.")
+@tag("Owner Schedule")
+@opExample(#{
+  parameters: #{ month: "2027-01" },
+  returnType: #{
+    ownerTimeZone: "Europe/Moscow",
+    currentDate: plainDate.fromISO("2026-12-22"),
+    month: "2027-01",
+    meetings: #[],
+  },
+})
+op getCalendar(
+  @doc("Requested month; omit for the current Owner-local month.")
+  @example("2027-01")
+  @query
+  month?: CalendarMonth,
+): Calendar | BadRequest | InternalError;
 
 @route("/api/owner/invitations")
 @get

@@ -304,6 +304,14 @@ func TestStrictTransportHTTP(t *testing.T) {
 
 type failingStore struct{}
 
+func (failingStore) GetDashboard() (domain.OwnerSchedule, error) {
+	return domain.OwnerSchedule{}, store.ErrInternal
+}
+
+func (failingStore) GetCalendar(string) (domain.OwnerSchedule, error) {
+	return domain.OwnerSchedule{}, store.ErrInternal
+}
+
 func (failingStore) CreateMeeting(string, domain.MeetingCreateInput) (domain.Meeting, error) {
 	return domain.Meeting{}, store.ErrInternal
 }
@@ -342,6 +350,8 @@ func TestInternalErrorResponses(t *testing.T) {
 		{http.MethodGet, "/api/owner/invitations/id-1", "", "", "/api/owner/invitations/{invitationId}", "get"},
 		{http.MethodGet, "/api/public/invitations/token-1", "", "", "/api/public/invitations/{token}", "get"},
 		{http.MethodGet, "/api/public/invitations/token-1/availability?date=2026-12-22&durationMinutes=60", "", "", "/api/public/invitations/{token}/availability", "get"},
+		{http.MethodGet, dashboardPath, "", "", dashboardPath, http.MethodGet},
+		{http.MethodGet, calendarPath, "", "", calendarPath, http.MethodGet},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.openAPIPath, func(t *testing.T) {

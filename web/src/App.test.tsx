@@ -8,6 +8,17 @@ import App from "./App";
 
 const server = setupServer(
   http.get("/api/healthz", () => HttpResponse.json({ status: "ok" })),
+  http.get("/api/owner/dashboard", () =>
+    HttpResponse.json({ ownerTimeZone: "Europe/Moscow", currentDate: "2026-12-19", meetings: [] }),
+  ),
+  http.get("/api/owner/calendar", () =>
+    HttpResponse.json({
+      ownerTimeZone: "Europe/Moscow",
+      currentDate: "2026-12-19",
+      month: "2026-12",
+      meetings: [],
+    }),
+  ),
   http.get("/api/owner/invitations", () => HttpResponse.json({ invitations: [] })),
   http.get("/api/owner/invitations/:id", () =>
     HttpResponse.json(

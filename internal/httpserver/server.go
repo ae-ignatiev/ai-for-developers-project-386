@@ -74,6 +74,10 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/healthz":
 		s.serveHealth(w, r)
+	case r.URL.Path == "/api/owner/dashboard":
+		s.serveDashboard(w, r)
+	case r.URL.Path == "/api/owner/calendar":
+		s.serveCalendar(w, r)
 	case r.URL.Path == "/api/owner/invitations":
 		s.serveInvitationCollection(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/owner/invitations/"):
