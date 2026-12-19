@@ -73,10 +73,10 @@ func newTestStore(now time.Time, ids, tokens *scriptedGenerator) *memory.Store {
 	)
 }
 
-func TestStoreStartsEmptyAndInstancesAreIndependent(t *testing.T) {
+func TestNewStoreStartsWithoutPreviousInvitationsTokensOrMeetings(t *testing.T) {
 	t.Parallel()
-	first := memory.New(config.Defaults())
-	second := memory.New(config.Defaults())
+	now := time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)
+	first := newTestStore(now, &scriptedGenerator{values: []string{"invitation", "meeting"}}, &scriptedGenerator{values: []string{"old-token"}})
 	empty, err := first.ListInvitations()
 	if err != nil {
 		t.Fatal(err)
@@ -88,15 +88,38 @@ func TestStoreStartsEmptyAndInstancesAreIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if list, err := second.ListInvitations(); err != nil || len(list) != 0 {
-		t.Fatalf("second store list error = %v", err)
+	start := time.Date(2026, 12, 15, 7, 0, 0, 0, time.UTC)
+	input := bookingInput(start, 30)
+	meeting, err := first.CreateMeeting(created.Token, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if history, err := first.ListInvitationMeetings(created.ID); err != nil || len(history) != 1 || history[0] != meeting {
+		t.Fatalf("original Invitation history = %+v, %v; want the booked Meeting", history, err)
 	}
 
+	second := newTestStore(now, &scriptedGenerator{values: []string{"invitation", "meeting"}}, &scriptedGenerator{values: []string{"new-token"}})
+	if list, err := second.ListInvitations(); err != nil || list == nil || len(list) != 0 {
+		t.Fatalf("new store list = %+v, %v; want non-nil empty", list, err)
+	}
 	if _, err := second.GetInvitation(created.ID); !errors.Is(err, domain.ErrInvitationNotFound) {
-		t.Fatalf("second store get error = %v", err)
+		t.Fatalf("old Invitation lookup = %v; want not found", err)
 	}
 	if _, err := second.GetPublicInvitation(created.Token); !errors.Is(err, domain.ErrInvitationNotFound) {
-		t.Fatalf("second store public error = %v", err)
+		t.Fatalf("old token lookup = %v; want not found", err)
+	}
+
+	// Reuse the Invitation ID so retained Meeting history cannot hide behind
+	// the failed lookup of the old Invitation.
+	replacement, err := second.CreateInvitation(fixedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if history, err := second.ListInvitationMeetings(replacement.ID); err != nil || history == nil || len(history) != 0 {
+		t.Fatalf("new Invitation history = %+v, %v; want non-nil empty", history, err)
+	}
+	if _, err := second.CreateMeeting(replacement.Token, input); err != nil {
+		t.Fatalf("booking the previous start in the new Store: %v", err)
 	}
 }
 
