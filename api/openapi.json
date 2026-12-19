@@ -264,6 +264,244 @@
         "tags": [
           "Owner Invitations"
         ]
+      },
+      "put": {
+        "operationId": "updateInvitation",
+        "summary": "Edit an Invitation",
+        "description": "Fully replaces the mutable parameters when expectedRevision matches; the token and public link stay unchanged and the revision increments, including for a no-op save.",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "description": "Opaque internal Invitation identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerInvitation"
+                },
+                "example": {
+                  "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                  "status": "active",
+                  "revision": 4,
+                  "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                  "name": "Подбор времени",
+                  "durationsMinutes": [
+                    30,
+                    60
+                  ],
+                  "formats": [
+                    "offline"
+                  ],
+                  "createdAt": "2026-12-19T10:00:00Z",
+                  "updatedAt": "2026-12-20T10:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 bad request error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409 stale invitation revision error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "HTTP 410 invitation revoked error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP 413 request body too large error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "HTTP 415 unsupported media type error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 semantic validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Invitations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInvitationInput"
+              },
+              "example": {
+                "expectedRevision": 3,
+                "name": "Подбор времени",
+                "durationsMinutes": [
+                  30,
+                  60
+                ],
+                "formats": [
+                  "offline"
+                ]
+              }
+            }
+          },
+          "description": "Full replacement parameters, including the last seen revision."
+        }
+      }
+    },
+    "/api/owner/invitations/{invitationId}/revoke": {
+      "post": {
+        "operationId": "revokeInvitation",
+        "summary": "Revoke an Invitation",
+        "description": "Permanently revokes an active Invitation; repeating the call keeps the original revocation. The request must carry an empty body.",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "description": "Opaque internal Invitation identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerInvitation"
+                },
+                "example": {
+                  "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                  "status": "revoked",
+                  "revision": 2,
+                  "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                  "name": "Подбор времени",
+                  "durationsMinutes": [
+                    30
+                  ],
+                  "formats": [
+                    "offline"
+                  ],
+                  "createdAt": "2026-12-19T10:00:00Z",
+                  "updatedAt": "2026-12-20T10:00:00Z",
+                  "revokedAt": "2026-12-20T10:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 bad request error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP 413 request body too large error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Invitations"
+        ]
       }
     },
     "/api/public/invitations/{token}": {
@@ -851,6 +1089,82 @@
             "endDate": "2027-01-01"
           },
           "startGridMinutes": 15
+        }
+      },
+      "UpdateInvitationInput": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "name",
+          "durationsMinutes",
+          "formats"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Revision the Owner last saw; must match the stored revision for the edit to apply.",
+            "example": 3
+          },
+          "name": {
+            "type": "string",
+            "description": "Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.",
+            "example": "Подбор времени"
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional public multiline description of up to 250 Unicode code points.",
+            "example": "Короткое описание"
+          },
+          "durationsMinutes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Nonempty unique positive fixed durations that are multiples of the start grid.",
+            "example": [
+              30,
+              60
+            ]
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "description": "Nonempty subset of supported formats; exactly one or both formats.",
+            "example": [
+              "offline",
+              "online"
+            ]
+          },
+          "defaultOfflineLocation": {
+            "type": "string",
+            "description": "Optional default offline location; allowed only when offline format is offered.",
+            "example": "Офис"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "description": "Canonical E.164 Owner phone; required only when online format is offered.",
+            "example": "+79991234567"
+          }
+        },
+        "description": "Mutable Invitation parameters supplied by the Owner on edit, fully replacing the previous values.",
+        "example": {
+          "expectedRevision": 3,
+          "name": "Подбор времени",
+          "description": "Короткое описание",
+          "durationsMinutes": [
+            30,
+            60
+          ],
+          "formats": [
+            "offline",
+            "online"
+          ],
+          "defaultOfflineLocation": "Офис",
+          "ownerPhone": "+79991234567"
         }
       }
     }
