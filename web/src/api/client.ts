@@ -7,6 +7,7 @@ export type Format = components["schemas"]["Format"];
 export type InvitationList = components["schemas"]["InvitationList"];
 export type OwnerInvitation = components["schemas"]["OwnerInvitation"];
 export type PublicInvitation = components["schemas"]["PublicInvitation"];
+export type PublicAvailability = components["schemas"]["PublicAvailability"];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -124,6 +125,20 @@ export const api = {
       client.GET("/api/public/invitations/{token}", {
         ...options,
         params: { path: { token } },
+      }),
+    );
+  },
+
+  getPublicAvailability(
+    token: string,
+    date: string,
+    durationMinutes: number,
+    options?: RequestOptions,
+  ): Promise<PublicAvailability> {
+    return unwrap(
+      client.GET("/api/public/invitations/{token}/availability", {
+        ...options,
+        params: { path: { token }, query: { date, durationMinutes } },
       }),
     );
   },

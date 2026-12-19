@@ -5,6 +5,8 @@ export const queryKeys = {
   invitations: ["owner", "invitations"] as const,
   invitation: (invitationId: string) => ["owner", "invitations", invitationId] as const,
   publicInvitation: (token: string) => ["public", "invitations", token] as const,
+  availability: (token: string, date: string, durationMinutes: number) =>
+    ["availability", token, date, durationMinutes] as const,
 };
 
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
@@ -50,6 +52,21 @@ export function usePublicInvitation(token: string) {
   return useQuery({
     queryKey: queryKeys.publicInvitation(token),
     queryFn: ({ signal }) => api.getPublicInvitation(token, { signal }),
+  });
+}
+
+export function useAvailability(
+  token: string,
+  date: string | undefined,
+  durationMinutes: number | undefined,
+) {
+  const selectedDate = date ?? "";
+  const selectedDuration = durationMinutes ?? 0;
+  return useQuery({
+    queryKey: queryKeys.availability(token, selectedDate, selectedDuration),
+    queryFn: ({ signal }) =>
+      api.getPublicAvailability(token, selectedDate, selectedDuration, { signal }),
+    enabled: Boolean(token && date && durationMinutes),
   });
 }
 
