@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, Route, Routes } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { createQueryClient } from "./api/query";
 import {
   CreateInvitationPage,
@@ -12,6 +12,12 @@ import { EditInvitationPage } from "./features/invitations/editor";
 import { CalendarPage, DashboardPage } from "./features/owner-schedule/pages";
 
 function OwnerLayout() {
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.querySelector("h1")?.focus();
+  }, [pathname]);
+
   return (
     <div className="min-h-svh bg-background text-foreground md:grid md:grid-cols-[15rem_1fr]">
       <header className="border-b p-6 md:border-r md:border-b-0">
@@ -40,7 +46,7 @@ function OwnerLayout() {
           ))}
         </nav>
       </header>
-      <main className="min-w-0 p-6 md:p-10">
+      <main ref={main} className="min-w-0 p-6 md:p-10">
         <Outlet />
       </main>
     </div>
@@ -48,12 +54,17 @@ function OwnerLayout() {
 }
 
 function Page({ title }: { title: string }) {
-  return <h1 className="text-3xl font-semibold">{title}</h1>;
+  return (
+    <h1 tabIndex={-1} className="text-3xl font-semibold">
+      {title}
+    </h1>
+  );
 }
 
-function NotFound() {
+function NotFound({ insideOwner = false }: { insideOwner?: boolean }) {
+  const Container = insideOwner ? "section" : "main";
   return (
-    <main className="p-8">
+    <Container className="p-8">
       <Page title="Страница не найдена" />
       <Link
         className="mt-6 inline-block underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -61,7 +72,7 @@ function NotFound() {
       >
         На главную
       </Link>
-    </main>
+    </Container>
   );
 }
 
@@ -106,7 +117,7 @@ export default function App() {
           <Route path="invitations/new" element={<CreateInvitationPage />} />
           <Route path="invitations/:id/edit" element={<EditInvitationPage />} />
           <Route path="invitations/:id" element={<InvitationDetailPage />} />
-          <Route path="*" element={<NotFound />} />
+          <Route path="*" element={<NotFound insideOwner />} />
         </Route>
         <Route path="/i/:token" element={<PublicInvitationPage />} />
         <Route path="*" element={<NotFound />} />

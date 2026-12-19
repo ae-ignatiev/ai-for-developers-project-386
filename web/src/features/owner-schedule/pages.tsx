@@ -13,7 +13,14 @@ function LoadFailure({ message, retry }: { message: string; retry: () => void })
       <p role="alert" className="text-destructive">
         {message}
       </p>
-      <Button type="button" variant="outline" onClick={retry}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={(event) => {
+          event.currentTarget.closest("main")?.querySelector("h1")?.focus();
+          retry();
+        }}
+      >
         Повторить
       </Button>
     </div>
@@ -46,7 +53,9 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-3xl font-semibold">Главная</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold">
+          Главная
+        </h1>
         <Button asChild>
           <Link to="/owner/invitations/new">Создать приглашение</Link>
         </Button>

@@ -1,5 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { activate, checkPage } from "./accessibility";
+import { test } from "./fixtures";
+import { invitationInput } from "../src/test/fixtures";
 
 test("Owner navigation, history, and public deep links use the embedded SPA", async ({ page }) => {
   await page.goto("/owner");
@@ -7,11 +10,11 @@ test("Owner navigation, history, and public deep links use the embedded SPA", as
   await expect(page.getByRole("navigation", { name: "Кабинет владельца" })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-  await page.getByRole("link", { name: "Календарь" }).focus();
-  await expect(page.getByRole("link", { name: "Календарь" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await activate(page, page.getByRole("link", { name: "Календарь" }));
   await expect(page).toHaveURL(/\/owner\/calendar$/);
-  await expect(page.getByRole("heading", { name: "Календарь" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Календарь", level: 1 })).toBeFocused();
+  await expect(page.getByText("На этот день встреч нет.")).toBeVisible();
+  await checkPage(page);
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Главная" })).toBeVisible();
@@ -22,11 +25,54 @@ test("Owner navigation, history, and public deep links use the embedded SPA", as
   await expect(page.getByRole("heading", { name: "Календарь" })).toBeVisible();
 
   await page.goto("/owner/invitations/abc");
-  await expect(page.getByRole("heading", { name: "Приглашение" })).toBeVisible();
+  await expect(page.getByText("Приглашение не найдено.")).toBeVisible();
+  await checkPage(page);
   await page.goto("/i/exampleToken");
   await expect(page.getByRole("heading", { name: "Запись на встречу" })).toBeVisible();
   await page.goto("/missing/page");
   await expect(page.getByRole("heading", { name: "Страница не найдена" })).toBeVisible();
+  await checkPage(page);
+  await page.goto("/owner/missing/page");
+  await expect(page.getByRole("heading", { name: "Страница не найдена" })).toBeFocused();
+  await checkPage(page);
+
+  await page.goto("/owner/calendar?month=invalid");
+  await expect(page.getByRole("alert")).toHaveText("Не удалось загрузить календарь.");
+  await checkPage(page);
+  await activate(page, page.getByRole("link", { name: "К текущему месяцу" }));
+  await expect(page.getByRole("heading", { name: "Календарь", level: 1 })).toBeFocused();
+});
+
+test("the public Invitation load failure is announced and allows keyboard recovery", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post("/api/owner/invitations", { data: invitationInput() });
+  expect(created.status()).toBe(201);
+  const { publicPath } = await created.json();
+  const resource = `**/api/public/invitations/${publicPath.slice(3)}`;
+  let release!: () => void;
+  const loading = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(resource, async (route) => {
+    await loading;
+    await route.abort("internetdisconnected");
+  });
+  await page.goto(publicPath);
+  try {
+    await expect(page.getByRole("status")).toHaveText("Загружаем приглашение…");
+    await checkPage(page);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("alert")).toHaveText(/Не удалось загрузить приглашение/);
+  await checkPage(page);
+  await page.unroute(resource);
+  await activate(page, page.getByRole("button", { name: "Повторить" }));
+  await expect(page.getByRole("button", { name: "Выбрать время" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Запись на встречу" })).toBeFocused();
+  await checkPage(page);
 });
 
 test("first screen is keyboard accessible and has no axe violations", async ({ page }) => {

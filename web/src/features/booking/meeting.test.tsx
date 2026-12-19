@@ -245,6 +245,7 @@ it("keeps the start and draft after a lost response and never retries on reconne
   act(() => onlineManager.setOnline(false));
   await user.click(screen.getByRole("button", { name: "Записаться" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/Встреча могла быть создана/);
+  expect(screen.getByRole("alert")).toHaveFocus();
   expect(posts).toBe(1);
   expect(screen.getByText("09:00–09:30")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Место встречи" })).toHaveValue("Кафе");
@@ -260,7 +261,10 @@ it("announces field errors and keeps the selected start and draft after a server
       attempts.push((await request.json()) as MeetingInput);
       return attempts.length === 1
         ? HttpResponse.json(
-            errorEnvelope("validation_failed", "Ошибка", [{ path: "/location", code: "too_long" }]),
+            errorEnvelope("validation_failed", "Ошибка", [
+              { path: "/comment", code: "too_long" },
+              { path: "/location", code: "too_long" },
+            ]),
             { status: 422 },
           )
         : HttpResponse.json(errorEnvelope("internal_error"), { status: 500 });
@@ -272,6 +276,9 @@ it("announces field errors and keeps the selected start and draft after a server
   const location = screen.getByRole("textbox", { name: "Место встречи" });
   await user.click(submit);
   expect(await screen.findByRole("alert")).toHaveTextContent("Проверьте данные в полях формы");
+  expect(screen.getByRole("textbox", { name: "Комментарий" })).toHaveAccessibleDescription(
+    "Слишком длинное значение",
+  );
   expect(location).toHaveAccessibleDescription("Слишком длинное значение");
   expect(location).toHaveValue("Кафе");
   await user.clear(location);

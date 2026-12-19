@@ -1,32 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { components } from "../src/api.generated";
 import { invitationInput } from "../src/test/fixtures";
+import { activate, checkPage, tabTo } from "./accessibility";
+import { test } from "./fixtures";
 
 type OwnerInvitation = components["schemas"]["OwnerInvitation"];
 type PublicInvitation = components["schemas"]["PublicInvitation"];
-
-async function tabTo(page: Page, target: Locator) {
-  await expect(target).toBeVisible();
-  for (let tabs = 0; tabs < 60; tabs += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) break;
-    await page.keyboard.press("Tab");
-  }
-  await expect(target).toBeFocused();
-  expect(await target.evaluate((element) => element.matches(":focus-visible"))).toBe(true);
-}
-
-async function activate(page: Page, target: Locator) {
-  await tabTo(page, target);
-  await page.keyboard.press("Enter");
-}
-
-async function checkPage(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-}
 
 test("Wisher books a phone Meeting by keyboard and gets one-time phone snapshots", async ({
   page,
@@ -45,7 +24,7 @@ test("Wisher books a phone Meeting by keyboard and gets one-time phone snapshots
   expect(metadataResponse.ok()).toBe(true);
   const metadata: PublicInvitation = await metadataResponse.json();
   const date = new Date(`${metadata.bookingWindow.startDate}T00:00:00Z`);
-  // Choose a future working date and starts disjoint from the other journeys.
+  // Choose a future working date so the test also works outside business hours.
   do {
     date.setUTCDate(date.getUTCDate() + 1);
   } while (date.getUTCDay() === 0 || date.getUTCDay() === 6);
@@ -56,7 +35,7 @@ test("Wisher books a phone Meeting by keyboard and gets one-time phone snapshots
     year: "numeric",
     timeZone: "UTC",
   }).format(date);
-  const start = mobile ? "16:00" : "15:00";
+  const start = "15:00";
 
   await page.goto(invitation.publicPath);
   const open = page.getByRole("button", { name: "Выбрать время" });
@@ -181,7 +160,7 @@ test("Wisher books a phone Meeting by keyboard and gets one-time phone snapshots
   const ownerDay = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full", timeZone: "UTC" }).format(
     date,
   );
-  await page.getByRole("button", { name: `${ownerDay}, встреч:`, exact: false }).click();
+  await activate(page, page.getByRole("button", { name: `${ownerDay}, встреч:`, exact: false }));
   const calendarRow = page
     .getByRole("region", { name: ownerDay })
     .getByRole("listitem")
@@ -189,5 +168,6 @@ test("Wisher books a phone Meeting by keyboard and gets one-time phone snapshots
   await expect(calendarRow.getByText(`Телефон владельца: ${meeting.ownerPhone}`)).toBeVisible();
   await expect(calendarRow.getByText(`Телефон желающего: ${meeting.wisherPhone}`)).toBeVisible();
   await expect(calendarRow.getByText(/\+79991234568/)).toHaveCount(0);
+  await expect(calendarRow.getByText("Место встречи")).toHaveCount(0);
   await checkPage(page);
 });

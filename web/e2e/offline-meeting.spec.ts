@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import type { components } from "../src/api.generated";
 import { invitationInput } from "../src/test/fixtures";
+import { activate, checkPage } from "./accessibility";
+import { test } from "./fixtures";
 
 type OwnerInvitation = components["schemas"]["OwnerInvitation"];
 type PublicInvitation = components["schemas"]["PublicInvitation"];
@@ -77,10 +79,9 @@ async function openOfflineDetails(
 test("offline booking confirms the final location once, without a public Meeting URL", async ({
   page,
   request,
-}, testInfo) => {
+}) => {
   const invitation = await createInvitation(request);
-  // Each journey and project uses a disjoint interval in the shared real Store.
-  const start = testInfo.project.name === "desktop-chromium" ? "10:00" : "11:00";
+  const start = "10:00";
   await page.goto(invitation.publicPath);
   await openOfflineDetails(page, request, invitation, start);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
@@ -92,6 +93,19 @@ test("offline booking confirms the final location once, without a public Meeting
   const submit = page.getByRole("button", { name: "Записаться" });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+
+  const required = page.getByRole("textbox", { name: "Название встречи" });
+  const comment = page.getByRole("textbox", { name: "Комментарий" });
+  await required.fill(" ");
+  await comment.fill("я".repeat(1001));
+  await activate(page, submit);
+  await expect(page.getByRole("alert")).toHaveText(/Проверьте данные/);
+  await expect(required).toBeFocused();
+  await expect(required).toHaveAccessibleDescription("Обязательное поле");
+  await expect(comment).toHaveAccessibleDescription("Слишком длинное значение");
+  await checkPage(page);
+  await required.fill(details.title);
+  await comment.fill(details.comment);
 
   const responsePromise = page.waitForResponse(
     (response) =>
@@ -143,10 +157,10 @@ test("a second Wisher books the selected start through the real API and the draf
   request,
   playwright,
   baseURL,
-}, testInfo) => {
+}) => {
   const invitation = await createInvitation(request);
   const competingInvitation = await createInvitation(request);
-  const start = testInfo.project.name === "desktop-chromium" ? "13:00" : "14:00";
+  const start = "13:00";
   await page.goto(invitation.publicPath);
   const date = await openOfflineDetails(page, request, invitation, start);
   const competingAPI = await playwright.request.newContext({ baseURL });
@@ -179,17 +193,27 @@ test("a second Wisher books the selected start through the real API and the draf
   expect(response.status()).toBe(409);
   expect((await response.json()).error.code).toBe("slot_unavailable");
   await expect(page.getByRole("alert")).toHaveText(/Старт уже недоступен/);
+  await expect(page.getByRole("heading", { name: "Выберите свободный старт" })).toBeFocused();
   const alternate = page.getByRole("button", { name: start.replace(":00", ":30"), exact: true });
   await expect(alternate).toBeVisible();
   await expect(page.getByRole("button", { name: start, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Продолжить" })).toBeDisabled();
   await expect(page.getByText("Чужая встреча")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await alternate.click();
-  await page.getByRole("button", { name: "Продолжить" }).click();
+  await activate(page, alternate);
+  await activate(page, page.getByRole("button", { name: "Продолжить" }));
   await expect(page.getByRole("textbox", { name: "Название встречи" })).toHaveValue(details.title);
   await expect(page.getByRole("textbox", { name: "Ваше имя" })).toHaveValue(details.wisherName);
   await expect(page.getByRole("textbox", { name: "Комментарий" })).toHaveValue(details.comment);
   await expect(page.getByRole("textbox", { name: "Место встречи" })).toHaveValue(details.location);
   await expect(page.getByRole("radio", { name: "Офлайн" })).toBeChecked();
+  await checkPage(page);
+
+  await page.route(`**${bookingPath}`, (route) => route.abort("internetdisconnected"));
+  await activate(page, page.getByRole("button", { name: "Записаться" }));
+  const uncertain = page.getByRole("alert");
+  await expect(uncertain).toHaveText(/Встреча могла быть создана/);
+  await expect(uncertain).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Место встречи" })).toHaveValue(details.location);
+  await checkPage(page);
 });

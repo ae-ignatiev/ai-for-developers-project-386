@@ -126,6 +126,8 @@ model FieldError {
   fieldErrors: #[#{ path: "/name", code: FieldErrorCode.required }],
 })
 model ErrorDetail {
+  ...Record<never>;
+
   @doc("Stable machine-readable error code.")
   @example(ErrorCode.validation_failed)
   code: ErrorCode;
@@ -142,14 +144,29 @@ model ErrorDetail {
 @doc("Common envelope for every declared API error response.")
 @example(#{ error: #{ code: ErrorCode.not_found, message: "Not found" } })
 model ErrorEnvelope {
+  ...Record<never>;
+
   @doc("Error details without stack traces, tokens, or personal data.")
   @example(#{ code: ErrorCode.not_found, message: "Not found" })
   error: ErrorDetail;
 }
 
+alias NoStore = {
+  @doc("Responses must not be stored in a cache.")
+  @header("Cache-Control")
+  cacheControl: "no-store";
+};
+
+alias ReadResponse<T> = {
+  ...NoStore;
+  @body body: T;
+};
+
 @doc("HTTP 400 bad request error.")
 @error
 model BadRequest {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(400)
   @statusCode
@@ -163,6 +180,8 @@ model BadRequest {
 @doc("HTTP 404 invitation not found error.")
 @error
 model InvitationNotFound {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(404)
   @statusCode
@@ -176,6 +195,8 @@ model InvitationNotFound {
 @doc("HTTP 409 stale invitation revision error.")
 @error
 model InvitationStale {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(409)
   @statusCode
@@ -189,6 +210,8 @@ model InvitationStale {
 @doc("HTTP 410 invitation revoked error.")
 @error
 model InvitationRevoked {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(410)
   @statusCode
@@ -202,6 +225,8 @@ model InvitationRevoked {
 @doc("HTTP 413 request body too large error.")
 @error
 model RequestTooLarge {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(413)
   @statusCode
@@ -215,6 +240,8 @@ model RequestTooLarge {
 @doc("HTTP 415 unsupported media type error.")
 @error
 model UnsupportedMediaType {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(415)
   @statusCode
@@ -228,6 +255,8 @@ model UnsupportedMediaType {
 @doc("HTTP 422 semantic validation error.")
 @error
 model ValidationFailed {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(422)
   @statusCode
@@ -241,6 +270,8 @@ model ValidationFailed {
 @doc("HTTP 500 internal error.")
 @error
 model InternalError {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(500)
   @statusCode
@@ -434,6 +465,8 @@ model BookingWindow {
   startGridMinutes: 15,
 })
 model PublicInvitation {
+  ...Record<never>;
+
   @doc("Current Invitation revision.")
   @example(1)
   revision: int32;
@@ -499,6 +532,7 @@ op health(): Health;
     },
   },
   returnType: #{
+    cacheControl: "no-store",
     statusCode: 201,
     body: #{
       id: "AAAAAAAAAAAAAAAAAAAAAA",
@@ -522,6 +556,8 @@ op createInvitation(
   body: CreateInvitationInput,
 ):
   | {
+      ...NoStore;
+
       @doc("Created Invitation.")
       @statusCode
       statusCode: 201;
@@ -630,12 +666,15 @@ model Calendar {
 @tag("Owner Schedule")
 @opExample(#{
   returnType: #{
-    ownerTimeZone: "Europe/Moscow",
-    currentDate: plainDate.fromISO("2026-12-22"),
-    meetings: #[],
+    cacheControl: "no-store",
+    body: #{
+      ownerTimeZone: "Europe/Moscow",
+      currentDate: plainDate.fromISO("2026-12-22"),
+      meetings: #[],
+    },
   },
 })
-op getDashboard(): Dashboard | InternalError;
+op getDashboard(): ReadResponse<Dashboard> | InternalError;
 
 @route("/api/owner/calendar")
 @get
@@ -645,10 +684,13 @@ op getDashboard(): Dashboard | InternalError;
 @opExample(#{
   parameters: #{ month: "2027-01" },
   returnType: #{
-    ownerTimeZone: "Europe/Moscow",
-    currentDate: plainDate.fromISO("2026-12-22"),
-    month: "2027-01",
-    meetings: #[],
+    cacheControl: "no-store",
+    body: #{
+      ownerTimeZone: "Europe/Moscow",
+      currentDate: plainDate.fromISO("2026-12-22"),
+      month: "2027-01",
+      meetings: #[],
+    },
   },
 })
 op getCalendar(
@@ -656,15 +698,17 @@ op getCalendar(
   @example("2027-01")
   @query
   month?: CalendarMonth,
-): Calendar | BadRequest | InternalError;
+): ReadResponse<Calendar> | BadRequest | InternalError;
 
 @route("/api/owner/invitations")
 @get
 @summary("List Invitations")
 @doc("Returns all active and revoked Invitations ordered by createdAt descending then id.")
 @tag("Owner Invitations")
-@opExample(#{ returnType: #{ invitations: #[] } })
-op listInvitations(): InvitationList | InternalError;
+@opExample(#{
+  returnType: #{ cacheControl: "no-store", body: #{ invitations: #[] } },
+})
+op listInvitations(): ReadResponse<InvitationList> | InternalError;
 
 @route("/api/owner/invitations/{invitationId}")
 @get
@@ -674,15 +718,18 @@ op listInvitations(): InvitationList | InternalError;
 @opExample(#{
   parameters: #{ invitationId: "AAAAAAAAAAAAAAAAAAAAAA" },
   returnType: #{
-    id: "AAAAAAAAAAAAAAAAAAAAAA",
-    status: InvitationStatus.active,
-    revision: 1,
-    publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
-    name: "Подбор времени",
-    durationsMinutes: #[30],
-    formats: #[Format.offline],
-    createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
-    updatedAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+    cacheControl: "no-store",
+    body: #{
+      id: "AAAAAAAAAAAAAAAAAAAAAA",
+      status: InvitationStatus.active,
+      revision: 1,
+      publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      name: "Подбор времени",
+      durationsMinutes: #[30],
+      formats: #[Format.offline],
+      createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+      updatedAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+    },
   },
 })
 op getInvitation(
@@ -690,7 +737,7 @@ op getInvitation(
   @example("AAAAAAAAAAAAAAAAAAAAAA")
   @path
   invitationId: string,
-): OwnerInvitation | InvitationNotFound | InternalError;
+): ReadResponse<OwnerInvitation> | InvitationNotFound | InternalError;
 
 @route("/api/owner/invitations/{invitationId}")
 @put
@@ -708,6 +755,7 @@ op getInvitation(
     },
   },
   returnType: #{
+    cacheControl: "no-store",
     statusCode: 200,
     body: #{
       id: "AAAAAAAAAAAAAAAAAAAAAA",
@@ -733,6 +781,8 @@ op updateInvitation(
   body: UpdateInvitationInput,
 ):
   | {
+      ...NoStore;
+
       @doc("Edited Invitation.")
       @statusCode
       statusCode: 200;
@@ -758,6 +808,7 @@ op updateInvitation(
 @opExample(#{
   parameters: #{ invitationId: "AAAAAAAAAAAAAAAAAAAAAA" },
   returnType: #{
+    cacheControl: "no-store",
     statusCode: 200,
     body: #{
       id: "AAAAAAAAAAAAAAAAAAAAAA",
@@ -780,6 +831,8 @@ op revokeInvitation(
   invitationId: string,
 ):
   | {
+      ...NoStore;
+
       @doc("Revoked Invitation; an already revoked Invitation returns its existing state unchanged.")
       @statusCode
       statusCode: 200;
@@ -808,14 +861,14 @@ model InvitationHistory {
 @tag("Owner Invitations")
 @opExample(#{
   parameters: #{ invitationId: "AAAAAAAAAAAAAAAAAAAAAA" },
-  returnType: #{ meetings: #[] },
+  returnType: #{ cacheControl: "no-store", body: #{ meetings: #[] } },
 })
 op getInvitationHistory(
   @doc("Opaque internal Invitation identifier.")
   @example("AAAAAAAAAAAAAAAAAAAAAA")
   @path
   invitationId: string,
-): InvitationHistory | InvitationNotFound | InternalError;
+): ReadResponse<InvitationHistory> | InvitationNotFound | InternalError;
 
 @route("/api/public/invitations/{token}")
 @get
@@ -825,15 +878,18 @@ op getInvitationHistory(
 @opExample(#{
   parameters: #{ token: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" },
   returnType: #{
-    revision: 1,
-    durationsMinutes: #[30],
-    formats: #[Format.offline],
-    ownerTimeZone: "Europe/Moscow",
-    bookingWindow: #{
-      startDate: plainDate.fromISO("2026-12-19"),
-      endDate: plainDate.fromISO("2027-01-01"),
+    cacheControl: "no-store",
+    body: #{
+      revision: 1,
+      durationsMinutes: #[30],
+      formats: #[Format.offline],
+      ownerTimeZone: "Europe/Moscow",
+      bookingWindow: #{
+        startDate: plainDate.fromISO("2026-12-19"),
+        endDate: plainDate.fromISO("2027-01-01"),
+      },
+      startGridMinutes: 15,
     },
-    startGridMinutes: 15,
   },
 })
 op getPublicInvitation(
@@ -841,7 +897,11 @@ op getPublicInvitation(
   @example("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
   @path
   token: string,
-): PublicInvitation | InvitationNotFound | InvitationRevoked | InternalError;
+):
+  | ReadResponse<PublicInvitation>
+  | InvitationNotFound
+  | InvitationRevoked
+  | InternalError;
 
 @doc("Free public starts for one Owner-local date and one offered duration.")
 @example(#{
@@ -851,6 +911,8 @@ op getPublicInvitation(
   starts: #[offsetDateTime.fromISO("2026-12-22T09:00:00+03:00")],
 })
 model PublicAvailability {
+  ...Record<never>;
+
   @doc("Invitation revision the starts were computed for.")
   @example(1)
   revision: int32;
@@ -880,10 +942,13 @@ model PublicAvailability {
     durationMinutes: 60,
   },
   returnType: #{
-    revision: 1,
-    date: plainDate.fromISO("2026-12-22"),
-    durationMinutes: 60,
-    starts: #[offsetDateTime.fromISO("2026-12-22T09:00:00+03:00")],
+    cacheControl: "no-store",
+    body: #{
+      revision: 1,
+      date: plainDate.fromISO("2026-12-22"),
+      durationMinutes: 60,
+      starts: #[offsetDateTime.fromISO("2026-12-22T09:00:00+03:00")],
+    },
   },
 })
 op getPublicAvailability(
@@ -902,7 +967,7 @@ op getPublicAvailability(
   @query
   durationMinutes: int32,
 ):
-  | PublicAvailability
+  | ReadResponse<PublicAvailability>
   | BadRequest
   | InvitationNotFound
   | InvitationRevoked
@@ -1113,6 +1178,8 @@ union MeetingConfirmation {
 @doc("HTTP 409: invitation_stale when the revision changed, or slot_unavailable when the selected start is no longer valid.")
 @error
 model MeetingConflict {
+  ...NoStore;
+
   @doc("HTTP status code.")
   @example(409)
   @statusCode
@@ -1139,6 +1206,8 @@ op createMeeting(
   body: MeetingCreateInput,
 ):
   | {
+      ...NoStore;
+
       @doc("Meeting created.")
       @statusCode
       statusCode: 201;

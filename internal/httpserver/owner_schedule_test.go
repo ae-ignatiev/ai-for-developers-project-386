@@ -33,12 +33,12 @@ func TestOwnerScheduleUsesOwnerLocalStartDateAndSortsMeetings(t *testing.T) {
 		t.Fatalf("create Invitation = %d %s", response.StatusCode, body)
 	}
 
-	for _, booking := range []struct{ start, title string }{
-		{"2027-01-01T23:00:00+03:00", "Late"},
-		{"2027-01-01T00:30:00+03:00", "Early"},
-		{"2027-01-04T09:00:00+03:00", "Other day"},
+	for _, booking := range []struct{ start, title, payload string }{
+		{"2027-01-01T23:00:00+03:00", "Late", onlineMeetingBody},
+		{"2027-01-01T00:30:00+03:00", "Early", meetingBody},
+		{"2027-01-04T09:00:00+03:00", "Other day", meetingBody},
 	} {
-		input := strings.NewReplacer("2026-12-22T09:00:00+03:00", booking.start, " Тема ", booking.title).Replace(meetingBody)
+		input := strings.NewReplacer("2026-12-22T09:00:00+03:00", booking.start, " Тема ", booking.title).Replace(booking.payload)
 		response, body = request(t, handler, http.MethodPost, meetingPath, input, "application/json")
 		if response.StatusCode != http.StatusCreated {
 			t.Fatalf("create Meeting = %d %s", response.StatusCode, body)
@@ -69,6 +69,8 @@ func TestOwnerScheduleUsesOwnerLocalStartDateAndSortsMeetings(t *testing.T) {
 					InvitationID string `json:"invitationId"`
 					Title        string `json:"title"`
 					Location     string `json:"location"`
+					OwnerPhone   string `json:"ownerPhone"`
+					WisherPhone  string `json:"wisherPhone"`
 				} `json:"meetings"`
 			}
 			if err := json.Unmarshal(body, &schedule); err != nil {
@@ -79,8 +81,15 @@ func TestOwnerScheduleUsesOwnerLocalStartDateAndSortsMeetings(t *testing.T) {
 			}
 			titles := make([]string, 0, len(schedule.Meetings))
 			for _, meeting := range schedule.Meetings {
-				if meeting.InvitationID == "" || meeting.Location != "Кафе" {
+				if meeting.InvitationID == "" {
 					t.Fatalf("incomplete Meeting snapshot: %s", body)
+				}
+				if meeting.Title == "Late" {
+					if meeting.Location != "" || meeting.OwnerPhone != "+79991234567" || meeting.WisherPhone != "+79990000001" {
+						t.Fatalf("incorrect online snapshot: %s", body)
+					}
+				} else if meeting.Location != "Кафе" || meeting.OwnerPhone != "" || meeting.WisherPhone != "" {
+					t.Fatalf("incorrect offline snapshot: %s", body)
 				}
 				titles = append(titles, meeting.Title)
 			}

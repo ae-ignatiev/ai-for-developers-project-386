@@ -1,7 +1,19 @@
-import type { Dispatch } from "react";
+import { useEffect, useRef, type Dispatch } from "react";
 import { Button } from "@/components/ui/button";
 import type { InvitationFormAction, InvitationFormState } from "./form";
 import { fieldErrorMessage, fieldErrorsForPrefix } from "./validation";
+
+export function useInvitationErrorFocus(error: unknown) {
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (error) {
+      form.current
+        ?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"][tabindex="-1"]')
+        ?.focus();
+    }
+  }, [error]);
+  return form;
+}
 
 function DurationRow({
   index,
@@ -126,7 +138,11 @@ export function InvitationFields({
         <p className="text-sm text-muted-foreground">
           Добавьте одну или несколько длительностей в минутах.
         </p>
-        {durationsError ? <p className="text-sm text-destructive">{durationsError}</p> : null}
+        {durationsError ? (
+          <p id="durations-error" className="text-sm text-destructive">
+            {durationsError}
+          </p>
+        ) : null}
         <ul className="space-y-3">
           {state.durations.map((duration, index) => (
             <DurationRow
@@ -143,6 +159,8 @@ export function InvitationFields({
           type="button"
           variant="outline"
           size="sm"
+          aria-invalid={state.durations.length === 0 && durationsError ? true : undefined}
+          aria-describedby={durationsError ? "durations-error" : undefined}
           onClick={() => dispatch({ type: "addDuration" })}
         >
           Добавить длительность

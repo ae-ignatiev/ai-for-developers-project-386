@@ -5,9 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -37,71 +34,17 @@ func TestHealth(t *testing.T) {
 		t.Fatalf("content type = %q, want application/json", contentType)
 	}
 	var body map[string]string
-	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+	data, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &body); err != nil {
 		t.Fatal(err)
 	}
 	if len(body) != 1 || body["status"] != "ok" {
 		t.Fatalf("body = %v, want only status:ok", body)
 	}
-	assertHealthContract(t, response.StatusCode, response.Header.Get("Content-Type"), body)
-}
-
-// This validates the tiny health response against the generated OpenAPI subset.
-// It is not a general-purpose OpenAPI validator for future endpoints.
-func assertHealthContract(t *testing.T, status int, contentType string, body map[string]string) {
-	t.Helper()
-	type schema struct {
-		Ref        string            `json:"$ref"`
-		Type       string            `json:"type"`
-		Required   []string          `json:"required"`
-		Properties map[string]schema `json:"properties"`
-		Enum       []string          `json:"enum"`
-	}
-	type response struct {
-		Content map[string]struct {
-			Schema schema `json:"schema"`
-		} `json:"content"`
-	}
-	var contract struct {
-		Paths map[string]map[string]struct {
-			Responses map[string]response `json:"responses"`
-		} `json:"paths"`
-		Components struct {
-			Schemas map[string]schema `json:"schemas"`
-		} `json:"components"`
-	}
-	data, err := os.ReadFile("../../api/openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &contract); err != nil {
-		t.Fatal(err)
-	}
-	operation := contract.Paths["/api/healthz"]["get"]
-	reply, ok := operation.Responses[strconv.Itoa(status)]
-	if !ok {
-		t.Fatalf("status %d is not described in the health contract", status)
-	}
-	media, ok := reply.Content[contentType]
-	if !ok {
-		t.Fatalf("content type %q is not described in the health contract", contentType)
-	}
-	name := strings.TrimPrefix(media.Schema.Ref, "#/components/schemas/")
-	model, ok := contract.Components.Schemas[name]
-	if !ok || model.Type != "object" {
-		t.Fatal("health contract must reference an object schema")
-	}
-	for _, field := range model.Required {
-		if _, exists := body[field]; !exists {
-			t.Fatalf("missing required contract field %q", field)
-		}
-	}
-	for field, value := range body {
-		property, exists := model.Properties[field]
-		if !exists || property.Type != "string" || !slices.Contains(property.Enum, value) {
-			t.Fatalf("field %q with value %q violates the health contract", field, value)
-		}
-	}
+	assertOpenAPIResponse(t, http.MethodGet, "/api/healthz", response.StatusCode, response.Header.Get("Content-Type"), data)
 }
 
 func TestRouting(t *testing.T) {
