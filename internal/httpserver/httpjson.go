@@ -30,6 +30,7 @@ const (
 	codeInvitationNotFound   = "invitation_not_found"
 	codeNotFound             = "not_found"
 	codeMethodNotAllowed     = "method_not_allowed"
+	codeInvitationStale      = "invitation_stale"
 	codeInvitationRevoked    = "invitation_revoked"
 	codeRequestTooLarge      = "request_too_large"
 	codeUnsupportedMediaType = "unsupported_media_type"

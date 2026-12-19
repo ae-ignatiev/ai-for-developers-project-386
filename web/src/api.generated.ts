@@ -60,8 +60,32 @@ export interface paths {
          * @description Returns one Invitation by internal identifier, including revoked state.
          */
         get: operations["getInvitation"];
-        put?: never;
+        /**
+         * Edit an Invitation
+         * @description Fully replaces the mutable parameters when expectedRevision matches; the token and public link stay unchanged and the revision increments, including for a no-op save.
+         */
+        put: operations["updateInvitation"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/invitations/{invitationId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an Invitation
+         * @description Permanently revokes an active Invitation; repeating the call keeps the original revocation. The request must carry an empty body.
+         */
+        post: operations["revokeInvitation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -527,6 +551,68 @@ export interface components {
              */
             startGridMinutes: number;
         };
+        /**
+         * @description Mutable Invitation parameters supplied by the Owner on edit, fully replacing the previous values.
+         * @example {
+         *       "expectedRevision": 3,
+         *       "name": "Подбор времени",
+         *       "description": "Короткое описание",
+         *       "durationsMinutes": [
+         *         30,
+         *         60
+         *       ],
+         *       "formats": [
+         *         "offline",
+         *         "online"
+         *       ],
+         *       "defaultOfflineLocation": "Офис",
+         *       "ownerPhone": "+79991234567"
+         *     }
+         */
+        UpdateInvitationInput: {
+            /**
+             * Format: int32
+             * @description Revision the Owner last saw; must match the stored revision for the edit to apply.
+             * @example 3
+             */
+            expectedRevision: number;
+            /**
+             * @description Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.
+             * @example Подбор времени
+             */
+            name: string;
+            /**
+             * @description Optional public multiline description of up to 250 Unicode code points.
+             * @example Короткое описание
+             */
+            description?: string;
+            /**
+             * @description Nonempty unique positive fixed durations that are multiples of the start grid.
+             * @example [
+             *       30,
+             *       60
+             *     ]
+             */
+            durationsMinutes: number[];
+            /**
+             * @description Nonempty subset of supported formats; exactly one or both formats.
+             * @example [
+             *       "offline",
+             *       "online"
+             *     ]
+             */
+            formats: components["schemas"]["Format"][];
+            /**
+             * @description Optional default offline location; allowed only when offline format is offered.
+             * @example Офис
+             */
+            defaultOfflineLocation?: string;
+            /**
+             * @description Canonical E.164 Owner phone; required only when online format is offered.
+             * @example +79991234567
+             */
+            ownerPhone?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -743,6 +829,214 @@ export interface operations {
             };
             /** @description HTTP 404 invitation not found error. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    updateInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque internal Invitation identifier. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Full replacement parameters, including the last seen revision. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "expectedRevision": 3,
+                 *       "name": "Подбор времени",
+                 *       "durationsMinutes": [
+                 *         30,
+                 *         60
+                 *       ],
+                 *       "formats": [
+                 *         "offline"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["UpdateInvitationInput"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                     *       "status": "active",
+                     *       "revision": 4,
+                     *       "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                     *       "name": "Подбор времени",
+                     *       "durationsMinutes": [
+                     *         30,
+                     *         60
+                     *       ],
+                     *       "formats": [
+                     *         "offline"
+                     *       ],
+                     *       "createdAt": "2026-12-19T10:00:00Z",
+                     *       "updatedAt": "2026-12-20T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OwnerInvitation"];
+                };
+            };
+            /** @description HTTP 400 bad request error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 409 stale invitation revision error. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 410 invitation revoked error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 413 request body too large error. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 415 unsupported media type error. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 422 semantic validation error. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    revokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque internal Invitation identifier. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+                     *       "status": "revoked",
+                     *       "revision": 2,
+                     *       "publicPath": "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+                     *       "name": "Подбор времени",
+                     *       "durationsMinutes": [
+                     *         30
+                     *       ],
+                     *       "formats": [
+                     *         "offline"
+                     *       ],
+                     *       "createdAt": "2026-12-19T10:00:00Z",
+                     *       "updatedAt": "2026-12-20T10:00:00Z",
+                     *       "revokedAt": "2026-12-20T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OwnerInvitation"];
+                };
+            };
+            /** @description HTTP 400 bad request error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 413 request body too large error. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

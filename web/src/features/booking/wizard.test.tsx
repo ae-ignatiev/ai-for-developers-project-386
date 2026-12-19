@@ -80,14 +80,16 @@ it("aborts obsolete availability and renders only the current token, date and du
   expect(new URL(requests[1].url).pathname).toBe(endpoint.replace(":token", "secret-token"));
   expect(new URL(requests[1].url).searchParams.get("durationMinutes")).toBe("30");
   expect(queryKeys.availability("secret-token", secondDate, 30)).toEqual([
-    "availability",
+    "public",
+    "invitations",
     "secret-token",
+    "availability",
     secondDate,
     30,
   ]);
-  expect(client.getQueryData(["availability", "secret-token", secondDate, 30])).toMatchObject({
-    date: secondDate,
-  });
+  expect(
+    client.getQueryData(["public", "invitations", "secret-token", "availability", secondDate, 30]),
+  ).toMatchObject({ date: secondDate });
   await act(async () => lateFirst.resolve([`${firstDate}T09:00:00+03:00`]));
   expect(screen.queryByRole("button", { name: "09:00" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "11:00" })).toBeVisible();

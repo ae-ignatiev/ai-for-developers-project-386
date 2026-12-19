@@ -313,6 +313,9 @@ func (failingStore) ListInvitations() ([]domain.Invitation, error) {
 func (failingStore) GetInvitation(string) (domain.Invitation, error) {
 	return domain.Invitation{}, store.ErrInternal
 }
+func (failingStore) UpdateInvitation(string, domain.UpdateInvitationInput) (domain.Invitation, error) {
+	return domain.Invitation{}, store.ErrInternal
+}
 func (failingStore) RevokeInvitation(string) (domain.Invitation, error) {
 	return domain.Invitation{}, store.ErrInternal
 }
@@ -525,7 +528,7 @@ func TestInvitationMethodsHeadAndPaths(t *testing.T) {
 		method, path, allow string
 	}{
 		{http.MethodPut, "/api/owner/invitations", "GET, HEAD, POST"},
-		{http.MethodDelete, "/api/owner/invitations/id-1", "GET, HEAD"},
+		{http.MethodDelete, "/api/owner/invitations/id-1", "GET, HEAD, PUT"},
 		{http.MethodPost, "/api/public/invitations/token-1", "GET, HEAD"},
 		{http.MethodOptions, "/api/owner/invitations", "GET, HEAD, POST"},
 	} {

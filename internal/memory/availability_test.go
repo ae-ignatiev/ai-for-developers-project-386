@@ -10,7 +10,7 @@ import (
 	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/memory"
 )
 
-// The fake clock default is 2026-12-19 07:00 UTC; this instant is Monday
+// The fake clock default is 2026-12-14 07:00 UTC; this instant is Monday
 // 2026-12-14 10:00 in Europe/Moscow, so the booking window is 2026-12-14 ..
 // 2026-12-27.
 func newAvailabilityStore(t *testing.T) (*memory.Store, domain.Invitation) {
@@ -82,6 +82,35 @@ func TestGetPublicAvailabilityUsesExactlyOneClockRead(t *testing.T) {
 	}
 	if clock.calls != afterCreate+1 {
 		t.Fatalf("clock calls = %d, want %d", clock.calls, afterCreate+1)
+	}
+}
+
+func TestGetPublicAvailabilityReflectsEditedDurations(t *testing.T) {
+	t.Parallel()
+	storeUnderTest, created := newAvailabilityStore(t)
+	updated, err := storeUnderTest.UpdateInvitation(created.ID, domain.UpdateInvitationInput{
+		ExpectedRevision:       created.Revision,
+		Name:                   created.Name,
+		DurationsMinutes:       []int{600}, // Longer than the default nine-hour workday.
+		Formats:                created.Formats,
+		DefaultOfflineLocation: created.DefaultOfflineLocation,
+		OwnerPhone:             created.OwnerPhone,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	availability, err := storeUnderTest.GetPublicAvailability(created.Token, "2026-12-15", 600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if availability.Revision != updated.Revision || availability.Starts == nil || len(availability.Starts) != 0 {
+		t.Fatalf("edited availability = %+v, want the new revision and empty starts", availability)
+	}
+	_, err = storeUnderTest.GetPublicAvailability(created.Token, "2026-12-15", 60)
+	var validationErr *domain.ValidationError
+	if !errors.As(err, &validationErr) {
+		t.Fatalf("availability for removed duration: got %v, want validation error", err)
 	}
 }
 

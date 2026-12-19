@@ -5,9 +5,21 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { errorEnvelope, invitationInput, ownerInvitation } from "../test/fixtures";
+import {
+  errorEnvelope,
+  invitationInput,
+  ownerInvitation,
+  publicInvitation,
+} from "../test/fixtures";
 import { ApiError, NetworkError, api, isAbortError } from "./client";
-import { createQueryClient, useCreateInvitation, useInvitations } from "./query";
+import {
+  createQueryClient,
+  queryKeys,
+  useCreateInvitation,
+  useInvitations,
+  useRevokeInvitation,
+  useUpdateInvitation,
+} from "./query";
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -201,5 +213,110 @@ describe("GET retry policy", () => {
     expect(await screen.findByText("mutation-error")).toBeDefined();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(requests).toBe(1);
+  });
+});
+
+function MutationProbe() {
+  const update = useUpdateInvitation();
+  const revoke = useRevokeInvitation();
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() =>
+          update.mutate({
+            invitationId: "id-1",
+            input: {
+              expectedRevision: 1,
+              name: "Новое имя",
+              durationsMinutes: [30],
+              formats: ["offline"],
+            },
+          })
+        }
+      >
+        update
+      </button>
+      {update.isSuccess ? <p>update-ok</p> : null}
+      {update.isError ? <p>update-error</p> : null}
+      <button type="button" onClick={() => revoke.mutate("id-1")}>
+        revoke
+      </button>
+      {revoke.isSuccess ? <p>revoke-ok</p> : null}
+      {revoke.isError ? <p>revoke-error</p> : null}
+    </div>
+  );
+}
+
+async function seedCache(client: ReturnType<typeof createQueryClient>) {
+  server.use(
+    http.get("/api/owner/invitations", () =>
+      HttpResponse.json({ invitations: [ownerInvitation()] }),
+    ),
+    http.get("/api/owner/invitations/id-1", () => HttpResponse.json(ownerInvitation())),
+    http.get("/api/public/invitations/token-1", () => HttpResponse.json(publicInvitation())),
+    http.get("/api/public/invitations/token-1/availability", () =>
+      HttpResponse.json({ revision: 1, date: "2026-12-22", durationMinutes: 30, starts: [] }),
+    ),
+    http.put("/api/owner/invitations/id-1", () =>
+      HttpResponse.json(ownerInvitation({ revision: 2 })),
+    ),
+    http.post("/api/owner/invitations/id-1/revoke", () =>
+      HttpResponse.json(ownerInvitation({ status: "revoked", revision: 2 })),
+    ),
+  );
+  await client.prefetchQuery({
+    queryKey: queryKeys.invitations,
+    queryFn: () => api.listInvitations(),
+  });
+  await client.prefetchQuery({
+    queryKey: queryKeys.invitation("id-1"),
+    queryFn: () => api.getInvitation("id-1"),
+  });
+  await client.prefetchQuery({
+    queryKey: queryKeys.publicInvitation("token-1"),
+    queryFn: () => api.getPublicInvitation("token-1"),
+  });
+  await client.prefetchQuery({
+    queryKey: queryKeys.availability("token-1", "2026-12-22", 30),
+    queryFn: () => api.getPublicAvailability("token-1", "2026-12-22", 30),
+  });
+}
+
+describe("edit and revoke cache maintenance (FE-005)", () => {
+  it("invalidates owner list, owner detail, and public metadata and availability on edit", async () => {
+    const client = createQueryClient({ retryDelay: 0 });
+    await seedCache(client);
+    renderWithClient(client, <MutationProbe />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "update" }));
+    expect(await screen.findByText("update-ok")).toBeDefined();
+
+    await waitFor(() => {
+      expect(client.getQueryState(queryKeys.invitations)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(queryKeys.invitation("id-1"))?.isInvalidated).toBe(true);
+      expect(client.getQueryState(queryKeys.publicInvitation("token-1"))?.isInvalidated).toBe(true);
+      expect(
+        client.getQueryState(queryKeys.availability("token-1", "2026-12-22", 30))?.isInvalidated,
+      ).toBe(true);
+    });
+  });
+
+  it("invalidates owner queries and removes cached public state on revoke", async () => {
+    const client = createQueryClient({ retryDelay: 0 });
+    await seedCache(client);
+    renderWithClient(client, <MutationProbe />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "revoke" }));
+    expect(await screen.findByText("revoke-ok")).toBeDefined();
+
+    await waitFor(() => {
+      expect(client.getQueryState(queryKeys.invitations)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(queryKeys.invitation("id-1"))?.isInvalidated).toBe(true);
+      expect(
+        client.getQueryCache().find({ queryKey: queryKeys.publicInvitation("token-1") }),
+      ).toBeUndefined();
+      expect(
+        client.getQueryState(queryKeys.availability("token-1", "2026-12-22", 30)),
+      ).toBeUndefined();
+    });
   });
 });

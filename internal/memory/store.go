@@ -173,6 +173,44 @@ func (s *Store) GetInvitation(id string) (domain.Invitation, error) {
 	return invitation.Clone(), nil
 }
 
+// UpdateInvitation fully replaces the mutable parameters of an Invitation when
+// expectedRevision matches the stored revision, then increments the revision.
+func (s *Store) UpdateInvitation(id string, input domain.UpdateInvitationInput) (domain.Invitation, error) {
+	normalized, err := domain.ValidateUpdateInvitation(input, domain.ValidationLimits{
+		StartGridMinutes:      s.cfg.StartGridMinutes,
+		LocationMaxCodePoints: s.cfg.LocationMaxCodePoints,
+	})
+	if err != nil {
+		return domain.Invitation{}, err
+	}
+	s.mu.Lock()
+	invitation, ok := s.invitationsByID[id]
+	if !ok {
+		s.mu.Unlock()
+		return domain.Invitation{}, domain.ErrInvitationNotFound
+	}
+	if invitation.Status == domain.StatusRevoked {
+		s.mu.Unlock()
+		return domain.Invitation{}, domain.ErrInvitationRevoked
+	}
+	if invitation.Revision != normalized.ExpectedRevision {
+		s.mu.Unlock()
+		return domain.Invitation{}, domain.ErrInvitationStale
+	}
+	now := s.clock.Now().UTC()
+	invitation.Name = normalized.Name
+	invitation.Description = domain.CloneString(normalized.Description)
+	invitation.DurationsMinutes = append([]int(nil), normalized.DurationsMinutes...)
+	invitation.Formats = append([]domain.Format(nil), normalized.Formats...)
+	invitation.DefaultOfflineLocation = domain.CloneString(normalized.DefaultOfflineLocation)
+	invitation.OwnerPhone = domain.CloneString(normalized.OwnerPhone)
+	invitation.Revision++
+	invitation.UpdatedAt = now
+	s.invitationsByID[id] = invitation
+	s.mu.Unlock()
+	return invitation.Clone(), nil
+}
+
 func (s *Store) RevokeInvitation(id string) (domain.Invitation, error) {
 	s.mu.Lock()
 	invitation, ok := s.invitationsByID[id]

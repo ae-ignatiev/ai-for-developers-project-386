@@ -2,6 +2,7 @@ import createClient from "openapi-fetch";
 import type { components, paths } from "../api.generated";
 
 export type CreateInvitationInput = components["schemas"]["CreateInvitationInput"];
+export type UpdateInvitationInput = components["schemas"]["UpdateInvitationInput"];
 export type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 export type Format = components["schemas"]["Format"];
 export type InvitationList = components["schemas"]["InvitationList"];
@@ -114,6 +115,29 @@ export const api = {
   getInvitation(invitationId: string, options?: RequestOptions): Promise<OwnerInvitation> {
     return unwrap(
       client.GET("/api/owner/invitations/{invitationId}", {
+        ...options,
+        params: { path: { invitationId } },
+      }),
+    );
+  },
+
+  updateInvitation(
+    invitationId: string,
+    input: UpdateInvitationInput,
+    options?: RequestOptions,
+  ): Promise<OwnerInvitation> {
+    return unwrap(
+      client.PUT("/api/owner/invitations/{invitationId}", {
+        ...options,
+        params: { path: { invitationId } },
+        body: input,
+      }),
+    );
+  },
+
+  revokeInvitation(invitationId: string, options?: RequestOptions): Promise<OwnerInvitation> {
+    return unwrap(
+      client.POST("/api/owner/invitations/{invitationId}/revoke", {
         ...options,
         params: { path: { invitationId } },
       }),

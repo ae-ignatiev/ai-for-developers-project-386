@@ -173,10 +173,13 @@ func (context *availabilityContext) isAvailable(start time.Time, durationMinutes
 	if minuteOfDay%context.rules.StartGridMinutes != 0 {
 		return false
 	}
-	end := start.Add(time.Duration(durationMinutes) * time.Minute)
-	if start.Before(context.windowStart) || end.After(context.windowEnd) {
+	// Compare in minutes before converting to time.Duration, which can overflow
+	// for a valid offered duration much longer than the booking window.
+	remainingMinutes := context.windowEnd.Sub(start) / time.Minute
+	if start.Before(context.windowStart) || int64(durationMinutes) > int64(remainingMinutes) {
 		return false
 	}
+	end := start.Add(time.Duration(durationMinutes) * time.Minute)
 	if !containsInterval(context.working, start, end) {
 		return false
 	}

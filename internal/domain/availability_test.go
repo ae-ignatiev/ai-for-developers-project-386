@@ -173,6 +173,18 @@ func TestAvailabilityBookingWindowBoundaries(t *testing.T) {
 	}
 }
 
+func TestAvailabilityReturnsNoStartsWhenOfferedDurationExceedsWindow(t *testing.T) {
+	t.Parallel()
+	const duration = 300_000_000
+	now := time.Date(2026, 12, 14, 8, 0, 0, 0, time.UTC)
+	rules := rulesFor(t, time.UTC, defaultWorkIntervals(t))
+	query := queryFor(t, rules, now, []int{duration})
+	starts, err := domain.AvailableStarts(query, "2026-12-15", duration)
+	if err != nil || starts == nil || len(starts) != 0 {
+		t.Fatalf("got %d starts and %v, want empty availability", len(starts), err)
+	}
+}
+
 func TestAvailabilityCurrentTime(t *testing.T) {
 	t.Parallel()
 	moscow := mustLocation(t, "Europe/Moscow")

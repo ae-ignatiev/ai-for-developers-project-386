@@ -1,4 +1,9 @@
-import type { CreateInvitationInput, Format } from "../../api/client";
+import type {
+  CreateInvitationInput,
+  Format,
+  OwnerInvitation,
+  UpdateInvitationInput,
+} from "../../api/client";
 
 export type InvitationFormState = {
   name: string;
@@ -80,6 +85,25 @@ function parseDuration(value: string): number {
   }
   const parsed = Number(trimmed);
   return Number.isSafeInteger(parsed) ? parsed : 0;
+}
+
+export function invitationFormStateFrom(invitation: OwnerInvitation): InvitationFormState {
+  return {
+    name: invitation.name,
+    description: invitation.description ?? "",
+    durations: invitation.durationsMinutes.map((duration) => String(duration)),
+    offline: invitation.formats.includes("offline"),
+    online: invitation.formats.includes("online"),
+    defaultOfflineLocation: invitation.defaultOfflineLocation ?? "",
+    ownerPhone: invitation.ownerPhone ?? "",
+  };
+}
+
+export function toUpdateInvitationInput(
+  state: InvitationFormState,
+  expectedRevision: number,
+): UpdateInvitationInput {
+  return { ...toCreateInvitationInput(state), expectedRevision };
 }
 
 export function toCreateInvitationInput(state: InvitationFormState): CreateInvitationInput {
