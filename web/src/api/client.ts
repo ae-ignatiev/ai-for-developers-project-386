@@ -6,6 +6,7 @@ export type UpdateInvitationInput = components["schemas"]["UpdateInvitationInput
 export type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 export type Format = components["schemas"]["Format"];
 export type InvitationList = components["schemas"]["InvitationList"];
+export type InvitationHistory = components["schemas"]["InvitationHistory"];
 export type OwnerInvitation = components["schemas"]["OwnerInvitation"];
 export type PublicInvitation = components["schemas"]["PublicInvitation"];
 export type PublicAvailability = components["schemas"]["PublicAvailability"];
@@ -132,6 +133,15 @@ export const api = {
   getInvitation(invitationId: string, options?: RequestOptions): Promise<OwnerInvitation> {
     return unwrap(
       client.GET("/api/owner/invitations/{invitationId}", {
+        ...options,
+        params: { path: { invitationId } },
+      }),
+    );
+  },
+
+  getInvitationHistory(invitationId: string, options?: RequestOptions): Promise<InvitationHistory> {
+    return unwrap(
+      client.GET("/api/owner/invitations/{invitationId}/meetings", {
         ...options,
         params: { path: { invitationId } },
       }),

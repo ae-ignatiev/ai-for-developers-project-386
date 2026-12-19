@@ -18,6 +18,8 @@ export const queryKeys = {
   calendar: (month: string | undefined) => [...ownerRoot, "calendar", month] as const,
   invitations: [...ownerRoot, "invitations"] as const,
   invitation: (invitationId: string) => [...ownerRoot, "invitations", invitationId] as const,
+  invitationHistory: (invitationId: string) =>
+    [...ownerRoot, "invitations", invitationId, "meetings"] as const,
   publicInvitation: (token: string) => [...publicRoot, "invitations", token] as const,
   availability: (token: string, date: string, durationMinutes: number) =>
     [...availabilityRoot, token, date, durationMinutes] as const,
@@ -75,6 +77,13 @@ export function useInvitation(invitationId: string) {
   return useQuery({
     queryKey: queryKeys.invitation(invitationId),
     queryFn: ({ signal }) => api.getInvitation(invitationId, { signal }),
+  });
+}
+
+export function useInvitationHistory(invitationId: string) {
+  return useQuery({
+    queryKey: queryKeys.invitationHistory(invitationId),
+    queryFn: ({ signal }) => api.getInvitationHistory(invitationId, { signal }),
   });
 }
 
@@ -143,6 +152,12 @@ export function useCreateMeeting(token: string) {
   return useMutation({
     mutationFn: (input: MeetingCreateInput) => api.createMeeting(token, input),
     gcTime: 0,
+    onError: (error) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
+        queryClient.removeQueries({ queryKey: queryKeys.publicInvitation(token) });
+        queryClient.removeQueries({ queryKey: [...availabilityRoot, token] });
+      }
+    },
     onSuccess: async () => {
       // TanStack Query reuses a pending first fetch when invalidating a key
       // with no cached data. Cancel pre-booking reads before refetching.

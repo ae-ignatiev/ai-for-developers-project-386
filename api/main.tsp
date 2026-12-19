@@ -793,6 +793,30 @@ op revokeInvitation(
   | RequestTooLarge
   | InternalError;
 
+@doc("Read-only Meeting snapshots for one Invitation.")
+@example(#{ meetings: #[] })
+model InvitationHistory {
+  @doc("All Meetings booked through the Invitation, sorted by start instant then id.")
+  @example(#[])
+  meetings: OwnerMeeting[];
+}
+
+@route("/api/owner/invitations/{invitationId}/meetings")
+@get
+@summary("Read Invitation Meeting history")
+@doc("Returns immutable past and future Meeting snapshots for an active or revoked Invitation.")
+@tag("Owner Invitations")
+@opExample(#{
+  parameters: #{ invitationId: "AAAAAAAAAAAAAAAAAAAAAA" },
+  returnType: #{ meetings: #[] },
+})
+op getInvitationHistory(
+  @doc("Opaque internal Invitation identifier.")
+  @example("AAAAAAAAAAAAAAAAAAAAAA")
+  @path
+  invitationId: string,
+): InvitationHistory | InvitationNotFound | InternalError;
+
 @route("/api/public/invitations/{token}")
 @get
 @summary("Read public Invitation details")

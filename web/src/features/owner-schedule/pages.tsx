@@ -1,58 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import type { Calendar, OwnerMeeting } from "../../api/client";
+import type { Calendar } from "../../api/client";
 import { useCalendar, useDashboard } from "../../api/query";
 import { dateLabel, groupMeetings, MonthCalendar } from "./calendar";
 
-function MeetingList({
-  meetings,
-  timeZone,
-  empty,
-}: {
-  meetings: OwnerMeeting[];
-  timeZone: string;
-  empty: string;
-}) {
-  const time = new Intl.DateTimeFormat("ru-RU", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  if (meetings.length === 0) return <p className="text-muted-foreground">{empty}</p>;
-
-  return (
-    <ul className="space-y-3">
-      {meetings.map((meeting) => (
-        <li
-          key={meeting.id}
-          className="space-y-2 rounded-lg border p-3 [overflow-wrap:anywhere] sm:p-4"
-        >
-          <h3 className="font-semibold">{meeting.title}</h3>
-          <div className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
-            <span>
-              <time dateTime={meeting.start}>{time.format(new Date(meeting.start))}</time>
-              {" – "}
-              <time dateTime={meeting.end}>{time.format(new Date(meeting.end))}</time>
-            </span>
-            <span>{meeting.durationMinutes} мин</span>
-            <span>{meeting.wisherName}</span>
-            <span>{meeting.format === "offline" ? "Офлайн" : "Онлайн"}</span>
-          </div>
-          {meeting.format === "offline" ? (
-            <p>{meeting.location}</p>
-          ) : (
-            <div className="text-sm">
-              <p>Телефон владельца: {meeting.ownerPhone}</p>
-              <p>Телефон желающего: {meeting.wisherPhone}</p>
-            </div>
-          )}
-          {meeting.comment && <p className="whitespace-pre-wrap">{meeting.comment}</p>}
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { MeetingList } from "./meeting-list";
 
 function LoadFailure({ message, retry }: { message: string; retry: () => void }) {
   return (

@@ -16,7 +16,7 @@ const availabilityOpenAPIPath = "/api/public/invitations/{token}/availability"
 func newAvailabilityHandler(t *testing.T) (http.Handler, *memory.Store) {
 	t.Helper()
 	storage := testStore(t,
-		memory.WithIDGenerator((&sequenceGenerator{values: []string{"id-1"}}).Next),
+		memory.WithIDGenerator((&sequenceGenerator{values: []string{"id-1", "meeting-1", "meeting-2"}}).Next),
 		memory.WithTokenGenerator((&sequenceGenerator{values: []string{"token-1"}}).Next),
 	)
 	handler := testHandler(storage)

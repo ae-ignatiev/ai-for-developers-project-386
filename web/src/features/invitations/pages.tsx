@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { FormEvent, ReactNode } from "react";
 import {
@@ -12,6 +12,7 @@ import {
 import {
   useCreateInvitation,
   useInvitation,
+  useInvitationHistory,
   useInvitations,
   usePublicInvitation,
   useRevokeInvitation,
@@ -19,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { BookingWizard } from "../booking/wizard";
 import { BookingConfirmation } from "../booking/confirmation";
+import { MeetingList } from "../owner-schedule/meeting-list";
 import { CopyInvitationLink } from "./copy-link";
 import { InvitationFields } from "./fields";
 import { initialInvitationFormState, invitationFormReducer, toCreateInvitationInput } from "./form";
@@ -146,7 +148,32 @@ export function InvitationDetailPage() {
           />
         )
       ) : (
-        <InvitationDetails invitation={query.data} />
+        <>
+          <InvitationDetails invitation={query.data} />
+          <InvitationHistory invitationId={query.data.id} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function InvitationHistory({ invitationId }: { invitationId: string }) {
+  const query = useInvitationHistory(invitationId);
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading} className="space-y-3">
+      <h2 id={heading} className="text-xl font-semibold">
+        История встреч
+      </h2>
+      {query.isPending ? (
+        <LoadingState>Загрузка истории встреч…</LoadingState>
+      ) : query.isError ? (
+        <RetryState
+          message="Не удалось загрузить историю встреч."
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <MeetingList meetings={query.data.meetings} empty="По этому приглашению пока нет встреч." />
       )}
     </section>
   );
@@ -333,17 +360,33 @@ export function PublicInvitationPage() {
 
 function PublicInvitationFlow({ token }: { token: string }) {
   const query = usePublicInvitation(token);
-  const notFound = query.error instanceof ApiError && query.error.status === 404;
-  const revoked = query.error instanceof ApiError && query.error.status === 410;
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [terminalStatus, setTerminalStatus] = useState<404 | 410>();
+  const queryStatus = query.error instanceof ApiError ? query.error.status : undefined;
+  // Keep the offer the Wisher opened. A background refetch must not silently
+  // replace the draft or submit it with a revision the Wisher did not choose.
+  const [offer, setOffer] = useState<PublicInvitation>();
+  const [restarted, setRestarted] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     meeting: MeetingConfirmation;
     ownerTimeZone: string;
   }>();
 
+  if (!terminalStatus && (queryStatus === 404 || queryStatus === 410)) {
+    setTerminalStatus(queryStatus);
+    setOffer(undefined);
+  }
+
+  async function refreshOffer() {
+    const result = await query.refetch();
+    if (result.isSuccess && result.data.revision !== offer?.revision) {
+      setOffer(result.data);
+      setRestarted(true);
+    }
+  }
+
   return (
     <main
-      className={`mx-auto space-y-6 p-6 sm:p-10 ${wizardOpen && !confirmation ? "max-w-5xl" : "max-w-2xl"}`}
+      className={`mx-auto space-y-6 p-6 sm:p-10 ${offer && !confirmation ? "max-w-5xl" : "max-w-2xl"}`}
     >
       <div className="space-y-2">
         <p className="text-sm font-medium text-muted-foreground">Регистратура</p>
@@ -351,44 +394,61 @@ function PublicInvitationFlow({ token }: { token: string }) {
       </div>
       {confirmation ? (
         <BookingConfirmation {...confirmation} />
+      ) : terminalStatus ? (
+        <UnavailableInvitation status={terminalStatus} />
+      ) : offer ? (
+        <>
+          {restarted ? (
+            <p role="alert">Условия приглашения изменились. Выберите параметры заново.</p>
+          ) : null}
+          <BookingWizard
+            key={offer.revision}
+            token={token}
+            invitation={offer}
+            onExit={() => {
+              setOffer(undefined);
+              setRestarted(false);
+            }}
+            onBooked={(meeting) => setConfirmation({ meeting, ownerTimeZone: offer.ownerTimeZone })}
+            onInvitationStale={() => {
+              setRestarted(false);
+              void refreshOffer();
+            }}
+            onInvitationUnavailable={(status) => {
+              setTerminalStatus(status);
+              setOffer(undefined);
+            }}
+            refreshingInvitation={query.isFetching}
+          />
+        </>
       ) : query.isPending ? (
         <LoadingState>Загружаем приглашение…</LoadingState>
       ) : query.isError ? (
-        notFound ? (
-          <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-            <h2 className="text-xl font-semibold">Приглашение не найдено</h2>
-            <p className="text-muted-foreground">
-              Ссылка не найдена. Проверьте адрес или запросите новую ссылку у владельца.
-            </p>
-          </div>
-        ) : revoked ? (
-          <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-            <h2 className="text-xl font-semibold">Приглашение отозвано</h2>
-            <p className="text-muted-foreground">
-              Владелец отозвал это приглашение. Записаться по ссылке больше нельзя.
-            </p>
-          </div>
-        ) : (
-          <RetryState
-            message="Не удалось загрузить приглашение."
-            onRetry={() => void query.refetch()}
-          />
-        )
-      ) : wizardOpen ? (
-        <BookingWizard
-          key={query.data.revision}
-          token={token}
-          invitation={query.data}
-          onExit={() => setWizardOpen(false)}
-          onBooked={(meeting) =>
-            setConfirmation({ meeting, ownerTimeZone: query.data.ownerTimeZone })
-          }
-          onInvitationChanged={() => void query.refetch()}
+        <RetryState
+          message="Не удалось загрузить приглашение."
+          onRetry={() => void query.refetch()}
         />
       ) : (
-        <PublicInvitationDetails invitation={query.data} onStart={() => setWizardOpen(true)} />
+        <PublicInvitationDetails invitation={query.data} onStart={() => setOffer(query.data)} />
       )}
     </main>
+  );
+}
+
+function UnavailableInvitation({ status }: { status: 404 | 410 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div role="alert" className="space-y-2 rounded-xl border border-border bg-card p-4">
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
+        {status === 410 ? "Приглашение отозвано" : "Приглашение не найдено"}
+      </h2>
+      <p className="text-muted-foreground">
+        {status === 410
+          ? "Владелец отозвал это приглашение. Записаться по ссылке больше нельзя."
+          : "Ссылка не найдена. Проверьте адрес или запросите новую ссылку у владельца."}
+      </p>
+    </div>
   );
 }
 
