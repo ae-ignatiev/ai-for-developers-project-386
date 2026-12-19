@@ -62,5 +62,4 @@ container="$(docker run --detach --read-only --cap-drop ALL \
   --security-opt no-new-privileges --publish 127.0.0.1::8080 \
   --mount "type=bind,source=$restart_config,target=/schedule.json,readonly" \
   --env REGISTRATURA_CONFIG=/schedule.json "$image")"
-address="$(docker port "$container" 8080/tcp)"
-node scripts/restart-smoke.mjs "http://$address" "$container" "$restart_config"
+node scripts/restart-smoke.mjs "$container" "$restart_config"

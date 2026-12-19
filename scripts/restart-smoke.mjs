@@ -3,9 +3,18 @@ import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { waitForHealth } from "./smoke-health.mjs";
 
-const [, , url, container, configPath] = process.argv;
-const base = new URL(url);
+const [, , container, configPath] = process.argv;
 const ownerInvitations = "/api/owner/invitations";
+
+function containerURL() {
+  const address = execFileSync("docker", ["port", container, "8080/tcp"], {
+    encoding: "utf8",
+    timeout: 5000,
+  }).trim();
+  return new URL(`http://${address}`);
+}
+
+let base = containerURL();
 
 async function requestJSON(path, expectedStatus, body) {
   const request = { signal: AbortSignal.timeout(3000), redirect: "error" };
@@ -72,6 +81,8 @@ assert.deepEqual(
 );
 
 execFileSync("docker", ["restart", container], { timeout: 30_000 });
+// Docker can assign a different host port when restarting the same container.
+base = containerURL();
 await waitForHealth(base);
 
 assert.deepEqual((await requestJSON(ownerInvitations, 200)).invitations, []);
