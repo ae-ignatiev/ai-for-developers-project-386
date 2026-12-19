@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { initialInvitationFormState, invitationFormReducer, toCreateInvitationInput } from "./form";
+import { ownerInvitation } from "../../test/fixtures";
+import {
+  initialInvitationFormState,
+  invitationFormReducer,
+  invitationFormStateFrom,
+  toCreateInvitationInput,
+  toUpdateInvitationInput,
+} from "./form";
 
 describe("invitation form reducer", () => {
   it("clears conditional fields when their format is disabled", () => {
@@ -59,6 +66,36 @@ describe("invitation form reducer", () => {
       durationsMinutes: [30],
       formats: ["online"],
       ownerPhone: "+79991234567",
+    });
+  });
+
+  it("restores form state from an existing invitation, blanking absent fields", () => {
+    const state = invitationFormStateFrom(
+      ownerInvitation({
+        formats: ["online"],
+        description: undefined,
+        defaultOfflineLocation: undefined,
+        ownerPhone: "+79991234567",
+      }),
+    );
+    expect(state).toEqual({
+      name: "Подбор времени",
+      description: "",
+      durations: ["30", "60"],
+      offline: false,
+      online: true,
+      defaultOfflineLocation: "",
+      ownerPhone: "+79991234567",
+    });
+  });
+
+  it("adds the last seen revision to the full replacement payload", () => {
+    const input = toUpdateInvitationInput({ ...initialInvitationFormState, name: "Встреча" }, 3);
+    expect(input).toEqual({
+      expectedRevision: 3,
+      name: "Встреча",
+      durationsMinutes: [30],
+      formats: ["offline"],
     });
   });
 });

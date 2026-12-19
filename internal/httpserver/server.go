@@ -76,12 +76,21 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/owner/invitations":
 		s.serveInvitationCollection(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/owner/invitations/"):
-		id := strings.TrimPrefix(r.URL.Path, "/api/owner/invitations/")
-		if id == "" || strings.Contains(id, "/") {
+		rest := strings.TrimPrefix(r.URL.Path, "/api/owner/invitations/")
+		id, action, hasAction := strings.Cut(rest, "/")
+		if id == "" {
 			notFoundAPI(w, r)
 			return
 		}
-		s.serveInvitationDetail(w, r, id)
+		if !hasAction {
+			s.serveInvitationDetail(w, r, id)
+			return
+		}
+		if action == "revoke" {
+			s.revokeInvitation(w, r, id)
+			return
+		}
+		notFoundAPI(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/public/invitations/"):
 		token := strings.TrimPrefix(r.URL.Path, "/api/public/invitations/")
 		if token == "" || strings.Contains(token, "/") {
@@ -205,11 +214,114 @@ func derefString(value *string) string {
 }
 
 func (s *server) serveInvitationDetail(w http.ResponseWriter, r *http.Request, id string) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		writeMethodNotAllowed(w, r, "GET, HEAD")
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		invitation, err := s.store.GetInvitation(id)
+		if err != nil {
+			if errors.Is(err, domain.ErrInvitationNotFound) {
+				writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")
+				return
+			}
+			writeInternalError(w, r)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, toOwnerInvitationResponse(invitation), true)
+	case http.MethodPut:
+		s.updateInvitation(w, r, id)
+	default:
+		writeMethodNotAllowed(w, r, "GET, HEAD, PUT")
+	}
+}
+
+type updateInvitationRequest struct {
+	ExpectedRevision       int      `json:"expectedRevision"`
+	Name                   string   `json:"name"`
+	Description            *string  `json:"description"`
+	DurationsMinutes       []int    `json:"durationsMinutes"`
+	Formats                []string `json:"formats"`
+	DefaultOfflineLocation *string  `json:"defaultOfflineLocation"`
+	OwnerPhone             *string  `json:"ownerPhone"`
+}
+
+func (s *server) updateInvitation(w http.ResponseWriter, r *http.Request, id string) {
+	if !isJSONContentType(r.Header.Get("Content-Type")) {
+		writeAPIError(w, r, http.StatusUnsupportedMediaType, codeUnsupportedMediaType, "Unsupported media type")
 		return
 	}
-	invitation, err := s.store.GetInvitation(id)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
+	if err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeAPIError(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "Request body is too large")
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return
+	}
+	var request updateInvitationRequest
+	if err := decodeStrictJSON(body, &request); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return
+	}
+	formats := make([]domain.Format, 0, len(request.Formats))
+	for _, format := range request.Formats {
+		formats = append(formats, domain.Format(format))
+	}
+	input := domain.UpdateInvitationInput{
+		ExpectedRevision:       request.ExpectedRevision,
+		Name:                   request.Name,
+		Description:            request.Description,
+		DurationsMinutes:       request.DurationsMinutes,
+		Formats:                formats,
+		DefaultOfflineLocation: request.DefaultOfflineLocation,
+		OwnerPhone:             request.OwnerPhone,
+	}
+	invitation, err := s.store.UpdateInvitation(id, input)
+	if err != nil {
+		var validation *domain.ValidationError
+		if errors.As(err, &validation) {
+			fields := make([]fieldErrorResponse, 0, len(validation.Fields))
+			for _, field := range validation.Fields {
+				fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
+			}
+			writeValidationError(w, r, fields)
+			return
+		}
+		switch {
+		case errors.Is(err, domain.ErrInvitationNotFound):
+			writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")
+		case errors.Is(err, domain.ErrInvitationStale):
+			writeAPIError(w, r, http.StatusConflict, codeInvitationStale, "Invitation revision changed")
+		case errors.Is(err, domain.ErrInvitationRevoked):
+			writeAPIError(w, r, http.StatusGone, codeInvitationRevoked, "Invitation revoked")
+		default:
+			writeInternalError(w, r)
+		}
+		return
+	}
+	writeJSON(w, r, http.StatusOK, toOwnerInvitationResponse(invitation), true)
+}
+
+func (s *server) revokeInvitation(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodPost {
+		writeMethodNotAllowed(w, r, "POST")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
+	if err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeAPIError(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "Request body is too large")
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return
+	}
+	if len(body) != 0 {
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Body must be empty")
+		return
+	}
+	invitation, err := s.store.RevokeInvitation(id)
 	if err != nil {
 		if errors.Is(err, domain.ErrInvitationNotFound) {
 			writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")

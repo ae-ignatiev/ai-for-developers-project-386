@@ -20,6 +20,7 @@ type Store interface {
 	CreateInvitation(input domain.CreateInvitationInput) (domain.Invitation, error)
 	ListInvitations() ([]domain.Invitation, error)
 	GetInvitation(id string) (domain.Invitation, error)
+	UpdateInvitation(id string, input domain.UpdateInvitationInput) (domain.Invitation, error)
 	RevokeInvitation(id string) (domain.Invitation, error)
 	GetPublicInvitation(token string) (domain.PublicInvitation, error)
 }

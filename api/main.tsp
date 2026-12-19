@@ -172,6 +172,19 @@ model InvitationNotFound {
   body: ErrorEnvelope;
 }
 
+@doc("HTTP 409 stale invitation revision error.")
+@error
+model InvitationStale {
+  @doc("HTTP status code.")
+  @example(409)
+  @statusCode
+  statusCode: 409;
+
+  @doc("Safe error envelope.")
+  @body
+  body: ErrorEnvelope;
+}
+
 @doc("HTTP 410 invitation revoked error.")
 @error
 model InvitationRevoked {
@@ -247,6 +260,46 @@ model InternalError {
   ownerPhone: "+79991234567",
 })
 model CreateInvitationInput {
+  @doc("Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.")
+  @example("Подбор времени")
+  name: string;
+
+  @doc("Optional public multiline description of up to 250 Unicode code points.")
+  @example("Короткое описание")
+  description?: string;
+
+  @doc("Nonempty unique positive fixed durations that are multiples of the start grid.")
+  @example(#[30, 60])
+  durationsMinutes: int32[];
+
+  @doc("Nonempty subset of supported formats; exactly one or both formats.")
+  @example(#[Format.offline, Format.online])
+  formats: Format[];
+
+  @doc("Optional default offline location; allowed only when offline format is offered.")
+  @example("Офис")
+  defaultOfflineLocation?: string;
+
+  @doc("Canonical E.164 Owner phone; required only when online format is offered.")
+  @example("+79991234567")
+  ownerPhone?: string;
+}
+
+@doc("Mutable Invitation parameters supplied by the Owner on edit, fully replacing the previous values.")
+@example(#{
+  expectedRevision: 3,
+  name: "Подбор времени",
+  description: "Короткое описание",
+  durationsMinutes: #[30, 60],
+  formats: #[Format.offline, Format.online],
+  defaultOfflineLocation: "Офис",
+  ownerPhone: "+79991234567",
+})
+model UpdateInvitationInput {
+  @doc("Revision the Owner last saw; must match the stored revision for the edit to apply.")
+  @example(3)
+  expectedRevision: int32;
+
   @doc("Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.")
   @example("Подбор времени")
   name: string;
@@ -515,6 +568,107 @@ op getInvitation(
   @path
   invitationId: string,
 ): OwnerInvitation | InvitationNotFound | InternalError;
+
+@route("/api/owner/invitations/{invitationId}")
+@put
+@summary("Edit an Invitation")
+@doc("Fully replaces the mutable parameters when expectedRevision matches; the token and public link stay unchanged and the revision increments, including for a no-op save.")
+@tag("Owner Invitations")
+@opExample(#{
+  parameters: #{
+    invitationId: "AAAAAAAAAAAAAAAAAAAAAA",
+    body: #{
+      expectedRevision: 3,
+      name: "Подбор времени",
+      durationsMinutes: #[30, 60],
+      formats: #[Format.offline],
+    },
+  },
+  returnType: #{
+    statusCode: 200,
+    body: #{
+      id: "AAAAAAAAAAAAAAAAAAAAAA",
+      status: InvitationStatus.active,
+      revision: 4,
+      publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      name: "Подбор времени",
+      durationsMinutes: #[30, 60],
+      formats: #[Format.offline],
+      createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+      updatedAt: utcDateTime.fromISO("2026-12-20T10:00:00Z"),
+    },
+  },
+})
+op updateInvitation(
+  @doc("Opaque internal Invitation identifier.")
+  @example("AAAAAAAAAAAAAAAAAAAAAA")
+  @path
+  invitationId: string,
+
+  @doc("Full replacement parameters, including the last seen revision.")
+  @body
+  body: UpdateInvitationInput,
+):
+  | {
+      @doc("Edited Invitation.")
+      @statusCode
+      statusCode: 200;
+
+      @doc("Edited Owner Invitation with the incremented revision.")
+      @body
+      body: OwnerInvitation;
+    }
+  | BadRequest
+  | InvitationNotFound
+  | InvitationStale
+  | InvitationRevoked
+  | RequestTooLarge
+  | UnsupportedMediaType
+  | ValidationFailed
+  | InternalError;
+
+@route("/api/owner/invitations/{invitationId}/revoke")
+@post
+@summary("Revoke an Invitation")
+@doc("Permanently revokes an active Invitation; repeating the call keeps the original revocation. The request must carry an empty body.")
+@tag("Owner Invitations")
+@opExample(#{
+  parameters: #{ invitationId: "AAAAAAAAAAAAAAAAAAAAAA" },
+  returnType: #{
+    statusCode: 200,
+    body: #{
+      id: "AAAAAAAAAAAAAAAAAAAAAA",
+      status: InvitationStatus.revoked,
+      revision: 2,
+      publicPath: "/i/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      name: "Подбор времени",
+      durationsMinutes: #[30],
+      formats: #[Format.offline],
+      createdAt: utcDateTime.fromISO("2026-12-19T10:00:00Z"),
+      updatedAt: utcDateTime.fromISO("2026-12-20T10:00:00Z"),
+      revokedAt: utcDateTime.fromISO("2026-12-20T10:00:00Z"),
+    },
+  },
+})
+op revokeInvitation(
+  @doc("Opaque internal Invitation identifier.")
+  @example("AAAAAAAAAAAAAAAAAAAAAA")
+  @path
+  invitationId: string,
+):
+  | {
+      @doc("Revoked Invitation; an already revoked Invitation returns its existing state unchanged.")
+      @statusCode
+      statusCode: 200;
+
+      @doc("Revoked Owner Invitation.")
+      @body
+      body: OwnerInvitation;
+    }
+  | BadRequest
+  | InvitationNotFound
+  | RequestTooLarge
+  | InternalError;
 
 @route("/api/public/invitations/{token}")
 @get
