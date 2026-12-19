@@ -313,6 +313,9 @@ func (failingStore) ListInvitations() ([]domain.Invitation, error) {
 func (failingStore) GetInvitation(string) (domain.Invitation, error) {
 	return domain.Invitation{}, store.ErrInternal
 }
+func (failingStore) UpdateInvitation(string, domain.UpdateInvitationInput) (domain.Invitation, error) {
+	return domain.Invitation{}, store.ErrInternal
+}
 func (failingStore) RevokeInvitation(string) (domain.Invitation, error) {
 	return domain.Invitation{}, store.ErrInternal
 }
