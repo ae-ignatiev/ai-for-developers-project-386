@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useReducer, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { FormEvent, ReactNode } from "react";
 import {
@@ -12,11 +12,13 @@ import {
   useInvitation,
   useInvitations,
   usePublicInvitation,
+  useRevokeInvitation,
 } from "../../api/query";
 import { Button } from "@/components/ui/button";
 import { CopyInvitationLink } from "./copy-link";
+import { InvitationFields } from "./fields";
 import { initialInvitationFormState, invitationFormReducer, toCreateInvitationInput } from "./form";
-import { fieldErrorMessage, fieldErrorsForPrefix, invitationErrorMessage } from "./validation";
+import { invitationErrorMessage } from "./validation";
 
 function formatLabel(format: Format): string {
   return format === "offline" ? "Офлайн" : "Онлайн";
@@ -191,60 +193,66 @@ function InvitationDetails({ invitation }: { invitation: OwnerInvitation }) {
           Приглашение отозвано: желающие не могут открыть его по ссылке.
         </p>
       )}
+      {invitation.status === "active" ? (
+        <section className="space-y-3" aria-label="Действия с приглашением">
+          <h3 className="text-sm font-medium text-muted-foreground">Управление</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button asChild>
+              <Link to={`/owner/invitations/${invitation.id}/edit`}>Изменить</Link>
+            </Button>
+            <RevokeInvitationControl invitationId={invitation.id} name={invitation.name} />
+          </div>
+        </section>
+      ) : null}
     </article>
   );
 }
 
-function DurationRow({
-  index,
-  value,
-  error,
-  onChange,
-  onRemove,
-}: {
-  index: number;
-  value: string;
-  error?: string;
-  onChange: (value: string) => void;
-  onRemove: () => void;
-}) {
-  const id = `duration-${index}`;
-  const errorId = `${id}-error`;
+function RevokeInvitationControl({ invitationId, name }: { invitationId: string; name: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const mutation = useRevokeInvitation();
+
+  if (!confirming) {
+    return (
+      <Button type="button" variant="outline" onClick={() => setConfirming(true)}>
+        Отозвать приглашение
+      </Button>
+    );
+  }
+
   return (
-    <li className="space-y-1">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-40 flex-1">
-          <label className="block text-sm font-medium" htmlFor={id}>
-            Длительность {index + 1}, минут
-          </label>
-          <input
-            id={id}
-            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-primary"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={value}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            onChange={(event) => onChange(event.target.value)}
-          />
-        </div>
+    <fieldset
+      aria-label="Подтверждение отзова приглашения"
+      className="w-full space-y-3 rounded-xl border border-destructive/30 p-4"
+    >
+      <legend className="text-sm font-medium">Отзыв приглашения</legend>
+      <p>
+        Отозвать приглашение «{name}»? Желающие перестанут открывать ссылку, действие необратимо.
+      </p>
+      {mutation.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {invitationErrorMessage(mutation.error)}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-3">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={mutation.isPending}
+          onClick={() => mutation.mutate(invitationId)}
+        >
+          {mutation.isPending ? "Отзываем…" : "Да, отозвать"}
+        </Button>
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          aria-label={`Удалить длительность ${index + 1}`}
-          onClick={onRemove}
+          disabled={mutation.isPending}
+          onClick={() => setConfirming(false)}
         >
-          Удалить
+          Оставить активным
         </Button>
       </div>
-      {error ? (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </li>
+    </fieldset>
   );
 }
 
@@ -252,14 +260,6 @@ export function CreateInvitationPage() {
   const [state, dispatch] = useReducer(invitationFormReducer, initialInvitationFormState);
   const mutation = useCreateInvitation();
   const navigate = useNavigate();
-  const errors = mutation.error;
-
-  const nameError = fieldErrorMessage(errors, "/name");
-  const descriptionError = fieldErrorMessage(errors, "/description");
-  const durationsError = fieldErrorsForPrefix(errors, "/durationsMinutes");
-  const formatsError = fieldErrorsForPrefix(errors, "/formats");
-  const locationError = fieldErrorMessage(errors, "/defaultOfflineLocation");
-  const phoneError = fieldErrorMessage(errors, "/ownerPhone");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -282,170 +282,7 @@ export function CreateInvitationPage() {
         <h1 className="text-3xl font-semibold">Новое приглашение</h1>
       </div>
       <form className="max-w-2xl space-y-6" noValidate onSubmit={handleSubmit}>
-        <div className="space-y-1">
-          <label className="block text-sm font-medium" htmlFor="invitation-name">
-            Название (только для владельца)
-          </label>
-          <input
-            id="invitation-name"
-            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-primary"
-            type="text"
-            value={state.name}
-            aria-invalid={nameError ? true : undefined}
-            aria-describedby={nameError ? "invitation-name-error" : "invitation-name-hint"}
-            onChange={(event) => dispatch({ type: "setName", value: event.target.value })}
-          />
-          <p id="invitation-name-hint" className="text-sm text-muted-foreground">
-            Одна строка, до 100 символов. Желающие это название не видят.
-          </p>
-          {nameError ? (
-            <p id="invitation-name-error" className="text-sm text-destructive">
-              {nameError}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-sm font-medium" htmlFor="invitation-description">
-            Описание для желающих (необязательно)
-          </label>
-          <textarea
-            id="invitation-description"
-            className="mt-1 min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-primary"
-            value={state.description}
-            aria-invalid={descriptionError ? true : undefined}
-            aria-describedby={
-              descriptionError ? "invitation-description-error" : "invitation-description-hint"
-            }
-            onChange={(event) => dispatch({ type: "setDescription", value: event.target.value })}
-          />
-          <p id="invitation-description-hint" className="text-sm text-muted-foreground">
-            До 250 символов. Будет видно на публичной странице приглашения.
-          </p>
-          {descriptionError ? (
-            <p id="invitation-description-error" className="text-sm text-destructive">
-              {descriptionError}
-            </p>
-          ) : null}
-        </div>
-
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-medium">Длительности встречи</legend>
-          <p className="text-sm text-muted-foreground">
-            Добавьте одну или несколько длительностей в минутах.
-          </p>
-          {durationsError ? <p className="text-sm text-destructive">{durationsError}</p> : null}
-          <ul className="space-y-3">
-            {state.durations.map((duration, index) => (
-              <DurationRow
-                key={index}
-                index={index}
-                value={duration}
-                error={fieldErrorMessage(errors, `/durationsMinutes/${index}`)}
-                onChange={(value) => dispatch({ type: "setDuration", index, value })}
-                onRemove={() => dispatch({ type: "removeDuration", index })}
-              />
-            ))}
-          </ul>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => dispatch({ type: "addDuration" })}
-          >
-            Добавить длительность
-          </Button>
-        </fieldset>
-
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-medium">Форматы встречи</legend>
-          <p className="text-sm text-muted-foreground">Выберите один или оба формата.</p>
-          {formatsError ? (
-            <p id="formats-error" className="text-sm text-destructive">
-              {formatsError}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={state.offline}
-                aria-invalid={formatsError ? true : undefined}
-                aria-describedby={formatsError ? "formats-error" : undefined}
-                onChange={(event) =>
-                  dispatch({ type: "setOffline", checked: event.target.checked })
-                }
-              />
-              Офлайн
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={state.online}
-                aria-invalid={formatsError ? true : undefined}
-                aria-describedby={formatsError ? "formats-error" : undefined}
-                onChange={(event) => dispatch({ type: "setOnline", checked: event.target.checked })}
-              />
-              Онлайн
-            </label>
-          </div>
-        </fieldset>
-
-        {state.offline ? (
-          <div className="space-y-1">
-            <label className="block text-sm font-medium" htmlFor="invitation-location">
-              Место по умолчанию (необязательно)
-            </label>
-            <input
-              id="invitation-location"
-              className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-primary"
-              type="text"
-              value={state.defaultOfflineLocation}
-              aria-invalid={locationError ? true : undefined}
-              aria-describedby={
-                locationError ? "invitation-location-error" : "invitation-location-hint"
-              }
-              onChange={(event) =>
-                dispatch({ type: "setDefaultOfflineLocation", value: event.target.value })
-              }
-            />
-            <p id="invitation-location-hint" className="text-sm text-muted-foreground">
-              Желающий сможет изменить это место при записи.
-            </p>
-            {locationError ? (
-              <p id="invitation-location-error" className="text-sm text-destructive">
-                {locationError}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {state.online ? (
-          <div className="space-y-1">
-            <label className="block text-sm font-medium" htmlFor="invitation-owner-phone">
-              Телефон владельца
-            </label>
-            <input
-              id="invitation-owner-phone"
-              className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-primary"
-              type="tel"
-              value={state.ownerPhone}
-              aria-invalid={phoneError ? true : undefined}
-              aria-describedby={
-                phoneError ? "invitation-owner-phone-error" : "invitation-owner-phone-hint"
-              }
-              onChange={(event) => dispatch({ type: "setOwnerPhone", value: event.target.value })}
-            />
-            <p id="invitation-owner-phone-hint" className="text-sm text-muted-foreground">
-              Только международный формат, например +79991234567.
-            </p>
-            {phoneError ? (
-              <p id="invitation-owner-phone-error" className="text-sm text-destructive">
-                {phoneError}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
+        <InvitationFields state={state} dispatch={dispatch} error={mutation.error} />
 
         {mutation.isError ? (
           <p

@@ -1,9 +1,17 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, NetworkError, api, isAbortError, type CreateInvitationInput } from "./client";
+import {
+  ApiError,
+  NetworkError,
+  api,
+  isAbortError,
+  type CreateInvitationInput,
+  type UpdateInvitationInput,
+} from "./client";
 
 export const queryKeys = {
   invitations: ["owner", "invitations"] as const,
   invitation: (invitationId: string) => ["owner", "invitations", invitationId] as const,
+  publicInvitations: ["public", "invitations"] as const,
   publicInvitation: (token: string) => ["public", "invitations", token] as const,
 };
 
@@ -60,6 +68,33 @@ export function useCreateInvitation() {
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.invitations });
       void queryClient.invalidateQueries({ queryKey: queryKeys.invitation(created.id) });
+    },
+  });
+}
+
+export function useUpdateInvitation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ invitationId, input }: { invitationId: string; input: UpdateInvitationInput }) =>
+      api.updateInvitation(invitationId, input),
+    onSuccess: (updated, { invitationId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.invitations });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.invitation(invitationId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.publicInvitations });
+    },
+  });
+}
+
+export function useRevokeInvitation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invitationId: string) => api.revokeInvitation(invitationId),
+    onSuccess: (_revoked, invitationId) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.invitations });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.invitation(invitationId) });
+      // Revocation removes the cached active public state entirely so no
+      // stale active metadata or availability survives the write.
+      void queryClient.removeQueries({ queryKey: queryKeys.publicInvitations });
     },
   });
 }
