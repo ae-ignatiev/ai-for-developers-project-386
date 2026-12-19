@@ -15,6 +15,10 @@
       "description": "Owner-managed secret Invitations"
     },
     {
+      "name": "Owner Schedule",
+      "description": "Owner agenda and Calendar"
+    },
+    {
       "name": "Health",
       "description": "Application availability checks"
     }
@@ -43,6 +47,104 @@
         },
         "tags": [
           "Health"
+        ]
+      }
+    },
+    "/api/owner/calendar": {
+      "get": {
+        "operationId": "getCalendar",
+        "summary": "Read the Owner's Calendar for a month",
+        "description": "Returns Meetings grouped by their Owner-local start month. Any valid month is allowed; defaults to the current Owner-local month.",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "description": "Requested month; omit for the current Owner-local month.",
+            "schema": {
+              "$ref": "#/components/schemas/CalendarMonth"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                },
+                "example": {
+                  "ownerTimeZone": "Europe/Moscow",
+                  "currentDate": "2026-12-22",
+                  "month": "2027-01",
+                  "meetings": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 bad request error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Schedule"
+        ]
+      }
+    },
+    "/api/owner/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "summary": "Read the Owner's agenda for today",
+        "description": "Returns Meetings starting on today's date in the Owner time zone.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                },
+                "example": {
+                  "ownerTimeZone": "Europe/Moscow",
+                  "currentDate": "2026-12-22",
+                  "meetings": []
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Schedule"
         ]
       }
     },
@@ -848,6 +950,57 @@
           "endDate": "2027-01-01"
         }
       },
+      "Calendar": {
+        "type": "object",
+        "required": [
+          "ownerTimeZone",
+          "currentDate",
+          "month",
+          "meetings"
+        ],
+        "properties": {
+          "ownerTimeZone": {
+            "type": "string",
+            "description": "Owner IANA time zone for interpreting Meeting dates and times.",
+            "example": "Europe/Moscow"
+          },
+          "currentDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Current date in the Owner time zone.",
+            "example": "2026-12-22"
+          },
+          "month": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarMonth"
+              }
+            ],
+            "description": "Selected Owner-local month, independent of the public booking window.",
+            "example": "2027-01"
+          },
+          "meetings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerMeeting"
+            },
+            "description": "Meetings with an Owner-local start date in the selected month, sorted by start instant then id.",
+            "example": []
+          }
+        },
+        "description": "Meetings in the requested Calendar month.",
+        "example": {
+          "ownerTimeZone": "Europe/Moscow",
+          "currentDate": "2026-12-22",
+          "month": "2027-01",
+          "meetings": []
+        }
+      },
+      "CalendarMonth": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+        "description": "A calendar month in canonical YYYY-MM form, with year from 0001 to 9999."
+      },
       "CreateInvitationInput": {
         "type": "object",
         "required": [
@@ -914,6 +1067,41 @@
           ],
           "defaultOfflineLocation": "Офис",
           "ownerPhone": "+79991234567"
+        }
+      },
+      "Dashboard": {
+        "type": "object",
+        "required": [
+          "ownerTimeZone",
+          "currentDate",
+          "meetings"
+        ],
+        "properties": {
+          "ownerTimeZone": {
+            "type": "string",
+            "description": "Owner IANA time zone for interpreting Meeting dates and times.",
+            "example": "Europe/Moscow"
+          },
+          "currentDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Current date in the Owner time zone.",
+            "example": "2026-12-22"
+          },
+          "meetings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerMeeting"
+            },
+            "description": "Meetings starting on the current Owner-local date, sorted by start instant then id.",
+            "example": []
+          }
+        },
+        "description": "Current date and Meetings in the Owner's agenda.",
+        "example": {
+          "ownerTimeZone": "Europe/Moscow",
+          "currentDate": "2026-12-22",
+          "meetings": []
         }
       },
       "ErrorCode": {
@@ -1610,6 +1798,197 @@
           "createdAt": "2026-12-19T10:00:00Z",
           "updatedAt": "2026-12-19T10:00:00Z"
         }
+      },
+      "OwnerMeeting": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OwnerOfflineMeeting"
+          },
+          {
+            "$ref": "#/components/schemas/OwnerOnlineMeeting"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "offline": "#/components/schemas/OwnerOfflineMeeting",
+            "online": "#/components/schemas/OwnerOnlineMeeting"
+          }
+        },
+        "description": "The Owner's Meeting snapshot for the booked format.",
+        "example": {
+          "id": "AAAAAAAAAAAAAAAAAAAAAA",
+          "invitationId": "BBBBBBBBBBBBBBBBBBBBBB",
+          "start": "2026-12-22T09:00:00+03:00",
+          "end": "2026-12-22T09:30:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "online",
+          "ownerPhone": "+79991234567",
+          "wisherPhone": "+79990000001"
+        }
+      },
+      "OwnerOfflineMeeting": {
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "location",
+          "invitationId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque Meeting identifier.",
+            "example": "AAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Booked start in the Owner time zone.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End computed by the server, in the Owner time zone.",
+            "example": "2026-12-22T09:30:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Booked duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Saved Meeting title.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Saved Wisher name.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Saved optional comment.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "offline"
+            ],
+            "description": "One in-person Meeting.",
+            "example": "offline"
+          },
+          "location": {
+            "type": "string",
+            "description": "Saved snapshot of the final location.",
+            "example": "Кафе"
+          },
+          "invitationId": {
+            "type": "string",
+            "description": "Opaque identifier of the Invitation used to book this Meeting.",
+            "example": "BBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        },
+        "description": "An offline Meeting snapshot visible to the Owner."
+      },
+      "OwnerOnlineMeeting": {
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "ownerPhone",
+          "wisherPhone",
+          "invitationId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque Meeting identifier.",
+            "example": "AAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Booked start in the Owner time zone.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End computed by the server, in the Owner time zone.",
+            "example": "2026-12-22T09:30:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Booked duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Saved Meeting title.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Saved Wisher name.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Saved optional comment.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "online"
+            ],
+            "description": "One phone Meeting.",
+            "example": "online"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "description": "Saved snapshot of the canonical E.164 Owner phone.",
+            "example": "+79991234567"
+          },
+          "wisherPhone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "description": "Saved snapshot of the canonical E.164 Wisher phone.",
+            "example": "+79990000001"
+          },
+          "invitationId": {
+            "type": "string",
+            "description": "Opaque identifier of the Invitation used to book this Meeting.",
+            "example": "BBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        },
+        "description": "A phone Meeting snapshot visible to the Owner."
       },
       "PublicAvailability": {
         "type": "object",

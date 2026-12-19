@@ -66,9 +66,16 @@ func (s *Store) ListInvitationMeetings(invitationID string) ([]domain.Meeting, e
 	if _, exists := s.invitationsByID[invitationID]; !exists {
 		return nil, domain.ErrInvitationNotFound
 	}
+	return s.sortedMeetings(func(meeting domain.Meeting) bool {
+		return meeting.InvitationID == invitationID
+	}), nil
+}
+
+// sortedMeetings requires the Store lock to be held.
+func (s *Store) sortedMeetings(include func(domain.Meeting) bool) []domain.Meeting {
 	meetings := make([]domain.Meeting, 0)
 	for _, meeting := range s.meetingsByID {
-		if meeting.InvitationID == invitationID {
+		if include(meeting) {
 			meetings = append(meetings, meeting)
 		}
 	}
@@ -78,5 +85,5 @@ func (s *Store) ListInvitationMeetings(invitationID string) ([]domain.Meeting, e
 		}
 		return meetings[i].Start.Before(meetings[j].Start)
 	})
-	return meetings, nil
+	return meetings
 }

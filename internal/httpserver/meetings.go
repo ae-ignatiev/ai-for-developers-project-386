@@ -31,6 +31,14 @@ type meetingConfirmation struct {
 	Format          domain.Format `json:"format"`
 }
 
+func newMeetingConfirmation(meeting domain.Meeting) meetingConfirmation {
+	return meetingConfirmation{
+		ID: meeting.ID, Title: meeting.Title, WisherName: meeting.WisherName, Comment: meeting.Comment,
+		Start: meeting.Start, End: meeting.End, DurationMinutes: meeting.DurationMinutes,
+		Format: meeting.Format,
+	}
+}
+
 type offlineMeetingConfirmation struct {
 	meetingConfirmation
 	Location string `json:"location"`
@@ -71,11 +79,7 @@ func (s *server) createMeeting(w http.ResponseWriter, r *http.Request, token str
 		writeMeetingError(w, r, err)
 		return
 	}
-	confirmation := meetingConfirmation{
-		ID: meeting.ID, Title: meeting.Title, WisherName: meeting.WisherName, Comment: meeting.Comment,
-		Start: meeting.Start, End: meeting.End, DurationMinutes: meeting.DurationMinutes,
-		Format: meeting.Format,
-	}
+	confirmation := newMeetingConfirmation(meeting)
 	if meeting.Format == domain.FormatOnline {
 		writeJSON(w, r, http.StatusCreated, onlineMeetingConfirmation{
 			meetingConfirmation: confirmation,

@@ -11,6 +11,9 @@ export type PublicInvitation = components["schemas"]["PublicInvitation"];
 export type PublicAvailability = components["schemas"]["PublicAvailability"];
 export type MeetingCreateInput = components["schemas"]["MeetingCreateInput"];
 export type MeetingConfirmation = components["schemas"]["MeetingConfirmation"];
+export type Dashboard = components["schemas"]["Dashboard"];
+export type Calendar = components["schemas"]["Calendar"];
+export type OwnerMeeting = components["schemas"]["OwnerMeeting"];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -105,6 +108,14 @@ const client = createClient<paths>({
 export const api = {
   health(options?: RequestOptions): Promise<components["schemas"]["Health"]> {
     return unwrap(client.GET("/api/healthz", options));
+  },
+
+  getDashboard(options?: RequestOptions): Promise<Dashboard> {
+    return unwrap(client.GET("/api/owner/dashboard", options));
+  },
+
+  getCalendar(month?: string, options?: RequestOptions): Promise<Calendar> {
+    return unwrap(client.GET("/api/owner/calendar", { ...options, params: { query: { month } } }));
   },
 
   listInvitations(options?: RequestOptions): Promise<InvitationList> {

@@ -14,6 +14,8 @@ const publicRoot = ["public"] as const;
 const availabilityRoot = [...publicRoot, "availability"] as const;
 
 export const queryKeys = {
+  dashboard: [...ownerRoot, "dashboard"] as const,
+  calendar: (month: string | undefined) => [...ownerRoot, "calendar", month] as const,
   invitations: [...ownerRoot, "invitations"] as const,
   invitation: (invitationId: string) => [...ownerRoot, "invitations", invitationId] as const,
   publicInvitation: (token: string) => [...publicRoot, "invitations", token] as const,
@@ -52,6 +54,20 @@ export function useInvitations() {
   return useQuery({
     queryKey: queryKeys.invitations,
     queryFn: ({ signal }) => api.listInvitations({ signal }),
+  });
+}
+
+export function useDashboard() {
+  return useQuery({
+    queryKey: queryKeys.dashboard,
+    queryFn: ({ signal }) => api.getDashboard({ signal }),
+  });
+}
+
+export function useCalendar(month?: string) {
+  return useQuery({
+    queryKey: queryKeys.calendar(month),
+    queryFn: ({ signal }) => api.getCalendar(month, { signal }),
   });
 }
 
@@ -127,7 +143,13 @@ export function useCreateMeeting(token: string) {
   return useMutation({
     mutationFn: (input: MeetingCreateInput) => api.createMeeting(token, input),
     gcTime: 0,
-    onSuccess: () => {
+    onSuccess: async () => {
+      // TanStack Query reuses a pending first fetch when invalidating a key
+      // with no cached data. Cancel pre-booking reads before refetching.
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: availabilityRoot }),
+        queryClient.cancelQueries({ queryKey: ownerRoot }),
+      ]);
       void queryClient.invalidateQueries({ queryKey: availabilityRoot });
       void queryClient.invalidateQueries({ queryKey: ownerRoot });
     },

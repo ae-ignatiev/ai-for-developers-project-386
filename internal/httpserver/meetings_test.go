@@ -159,6 +159,39 @@ func TestMeetingFormatValidationHTTP(t *testing.T) {
 	}
 }
 
+func TestOnlineMeetingIsVisibleInOwnerCalendarWithoutLocation(t *testing.T) {
+	t.Parallel()
+	handler, _ := newAvailabilityHandler(t)
+	response, body := request(t, handler, http.MethodPost, meetingPath, onlineMeetingBody, "application/json")
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("create = %d %s", response.StatusCode, body)
+	}
+	response, body = request(t, handler, http.MethodGet, calendarPath+"?month=2026-12", "", "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("calendar = %d %s", response.StatusCode, body)
+	}
+	assertOpenAPIResponse(t, http.MethodGet, calendarPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+	var calendar struct {
+		Meetings []map[string]any `json:"meetings"`
+	}
+	if err := json.Unmarshal(body, &calendar); err != nil {
+		t.Fatal(err)
+	}
+	if len(calendar.Meetings) != 1 {
+		t.Fatalf("expected one Meeting in Calendar: %s", body)
+	}
+	meeting := calendar.Meetings[0]
+	if meeting["format"] != "online" || meeting["invitationId"] != "id-1" ||
+		meeting["ownerPhone"] != "+79991234567" || meeting["wisherPhone"] != "+79990000001" {
+		t.Fatalf("incomplete online snapshot: %s", body)
+	}
+	for _, field := range []string{"location", "phoneInstruction"} {
+		if _, exists := meeting[field]; exists {
+			t.Errorf("unexpected field %q in Owner snapshot: %s", field, body)
+		}
+	}
+}
+
 func TestOfflineMeetingCreateErrorsHTTP(t *testing.T) {
 	t.Parallel()
 	handler, storage := newAvailabilityHandler(t)

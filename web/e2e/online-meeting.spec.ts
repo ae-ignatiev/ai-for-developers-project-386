@@ -176,4 +176,18 @@ test("Wisher books a phone Meeting by keyboard and gets one-time phone snapshots
   await expect(confirmed).toHaveCount(0);
   await expect(page.getByText(meeting.wisherPhone, { exact: true })).toHaveCount(0);
   await checkPage(page);
+
+  await page.goto(`/owner/calendar?month=${isoDate.slice(0, 7)}`);
+  const ownerDay = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full", timeZone: "UTC" }).format(
+    date,
+  );
+  await page.getByRole("button", { name: `${ownerDay}, встреч:`, exact: false }).click();
+  const calendarRow = page
+    .getByRole("region", { name: ownerDay })
+    .getByRole("listitem")
+    .filter({ hasText: meeting.title, has: page.getByText(start, { exact: true }) });
+  await expect(calendarRow.getByText(`Телефон владельца: ${meeting.ownerPhone}`)).toBeVisible();
+  await expect(calendarRow.getByText(`Телефон желающего: ${meeting.wisherPhone}`)).toBeVisible();
+  await expect(calendarRow.getByText(/\+79991234568/)).toHaveCount(0);
+  await checkPage(page);
 });

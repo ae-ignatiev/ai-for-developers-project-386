@@ -10,6 +10,7 @@ using TypeSpec.OpenAPI;
 @doc("Booking service API contract. Generated from api/main.tsp; DO NOT EDIT the OpenAPI output.")
 @server("/", "Same origin as the frontend")
 @tagMetadata("Health", #{ description: "Application availability checks" })
+@tagMetadata("Owner Schedule", #{ description: "Owner agenda and Calendar" })
 @tagMetadata(
   "Owner Invitations",
   #{ description: "Owner-managed secret Invitations" }
@@ -535,6 +536,128 @@ op createInvitation(
   | ValidationFailed
   | InternalError;
 
+@doc("An offline Meeting snapshot visible to the Owner.")
+model OwnerOfflineMeeting {
+  ...OfflineMeetingConfirmation;
+
+  @doc("Opaque identifier of the Invitation used to book this Meeting.")
+  @example("BBBBBBBBBBBBBBBBBBBBBB")
+  invitationId: string;
+}
+
+@doc("A phone Meeting snapshot visible to the Owner.")
+model OwnerOnlineMeeting {
+  ...Record<never>;
+  ...PhoneMeetingSnapshot;
+
+  @doc("Opaque identifier of the Invitation used to book this Meeting.")
+  @example("BBBBBBBBBBBBBBBBBBBBBB")
+  invitationId: string;
+}
+
+@doc("The Owner's Meeting snapshot for the booked format.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  invitationId: "BBBBBBBBBBBBBBBBBBBBBB",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "online",
+  ownerPhone: "+79991234567",
+  wisherPhone: "+79990000001",
+})
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "format" })
+union OwnerMeeting {
+  offline: OwnerOfflineMeeting,
+  online: OwnerOnlineMeeting,
+}
+
+@doc("Current date and Meetings in the Owner's agenda.")
+@example(#{
+  ownerTimeZone: "Europe/Moscow",
+  currentDate: plainDate.fromISO("2026-12-22"),
+  meetings: #[],
+})
+model Dashboard {
+  @doc("Owner IANA time zone for interpreting Meeting dates and times.")
+  @example("Europe/Moscow")
+  ownerTimeZone: string;
+
+  @doc("Current date in the Owner time zone.")
+  @example(plainDate.fromISO("2026-12-22"))
+  currentDate: plainDate;
+
+  @doc("Meetings starting on the current Owner-local date, sorted by start instant then id.")
+  @example(#[])
+  meetings: OwnerMeeting[];
+}
+
+@doc("A calendar month in canonical YYYY-MM form, with year from 0001 to 9999.")
+@pattern("^[0-9]{4}-(0[1-9]|1[0-2])$")
+scalar CalendarMonth extends string;
+
+@doc("Meetings in the requested Calendar month.")
+@example(#{
+  ownerTimeZone: "Europe/Moscow",
+  currentDate: plainDate.fromISO("2026-12-22"),
+  month: "2027-01",
+  meetings: #[],
+})
+model Calendar {
+  @doc("Owner IANA time zone for interpreting Meeting dates and times.")
+  @example("Europe/Moscow")
+  ownerTimeZone: string;
+
+  @doc("Current date in the Owner time zone.")
+  @example(plainDate.fromISO("2026-12-22"))
+  currentDate: plainDate;
+
+  @doc("Selected Owner-local month, independent of the public booking window.")
+  @example("2027-01")
+  month: CalendarMonth;
+
+  @doc("Meetings with an Owner-local start date in the selected month, sorted by start instant then id.")
+  @example(#[])
+  meetings: OwnerMeeting[];
+}
+
+@route("/api/owner/dashboard")
+@get
+@summary("Read the Owner's agenda for today")
+@doc("Returns Meetings starting on today's date in the Owner time zone.")
+@tag("Owner Schedule")
+@opExample(#{
+  returnType: #{
+    ownerTimeZone: "Europe/Moscow",
+    currentDate: plainDate.fromISO("2026-12-22"),
+    meetings: #[],
+  },
+})
+op getDashboard(): Dashboard | InternalError;
+
+@route("/api/owner/calendar")
+@get
+@summary("Read the Owner's Calendar for a month")
+@doc("Returns Meetings grouped by their Owner-local start month. Any valid month is allowed; defaults to the current Owner-local month.")
+@tag("Owner Schedule")
+@opExample(#{
+  parameters: #{ month: "2027-01" },
+  returnType: #{
+    ownerTimeZone: "Europe/Moscow",
+    currentDate: plainDate.fromISO("2026-12-22"),
+    month: "2027-01",
+    meetings: #[],
+  },
+})
+op getCalendar(
+  @doc("Requested month; omit for the current Owner-local month.")
+  @example("2027-01")
+  @query
+  month?: CalendarMonth,
+): Calendar | BadRequest | InternalError;
+
 @route("/api/owner/invitations")
 @get
 @summary("List Invitations")
@@ -904,21 +1027,7 @@ model OfflineMeetingConfirmation {
   location: string;
 }
 
-@doc("One-time confirmation of a phone Meeting. The id is not a public retrieval key.")
-@example(#{
-  id: "AAAAAAAAAAAAAAAAAAAAAA",
-  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
-  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
-  durationMinutes: 30,
-  title: "Обсуждение",
-  wisherName: "Анна",
-  format: "online",
-  ownerPhone: "+79991234567",
-  wisherPhone: "+79990000001",
-  phoneInstruction: "wisher_calls_owner",
-})
-model OnlineMeetingConfirmation {
-  ...Record<never>;
+alias PhoneMeetingSnapshot = {
   ...MeetingConfirmationFields;
 
   @doc("One phone Meeting.")
@@ -934,6 +1043,24 @@ model OnlineMeetingConfirmation {
   @pattern("^\\+[1-9][0-9]{7,14}$")
   @example("+79990000001")
   wisherPhone: string;
+};
+
+@doc("One-time confirmation of a phone Meeting. The id is not a public retrieval key.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "online",
+  ownerPhone: "+79991234567",
+  wisherPhone: "+79990000001",
+  phoneInstruction: "wisher_calls_owner",
+})
+model OnlineMeetingConfirmation {
+  ...Record<never>;
+  ...PhoneMeetingSnapshot;
 
   @doc("The Wisher calls the Owner at the booked time. Neither the Owner nor the service initiates the call.")
   @example("wisher_calls_owner")
