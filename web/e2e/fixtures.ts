@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { expect, test as base } from "@playwright/test";
 
 export const test = base.extend({
-  baseURL: async ({}, use, info) => {
+  baseURL: async ({ browserName }, use, info) => {
     // Each test starts with an empty real Store. A worker reuses its port only
     // after the previous test's process has exited.
     const port = Number(process.env.E2E_PORT ?? 18787) + info.parallelIndex;
@@ -30,7 +30,7 @@ export const test = base.extend({
               }).catch(() => undefined);
               return response?.status;
             },
-            { message: `Wait for production Go on ${origin}` },
+            { message: `Wait for production Go on ${origin} for ${browserName}` },
           )
           .toBe(200),
       ]);
