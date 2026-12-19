@@ -5,6 +5,7 @@ image="registratura-smoke:$(date +%s)-$$"
 container=""
 invalid_config=""
 invalid_container=""
+restart_config=""
 cleanup() {
   result=$?
   trap - EXIT
@@ -16,6 +17,7 @@ cleanup() {
   if [[ -n "$invalid_container" ]]; then
     docker rm --force "$invalid_container" >/dev/null 2>&1 || true
   fi
+  if [[ -n "$restart_config" ]]; then rm -f -- "$restart_config"; fi
   docker image rm "$image" >/dev/null 2>&1 || true
   exit "$result"
 }
@@ -29,6 +31,8 @@ container="$(docker run --detach --rm --read-only --cap-drop ALL \
   --security-opt no-new-privileges --publish 127.0.0.1::8080 "$image")"
 address="$(docker port "$container" 8080/tcp)"
 node scripts/http-smoke.mjs "http://$address"
+docker rm --force "$container" >/dev/null
+container=""
 
 # An explicit invalid config must terminate the production process rather than
 # fall back to defaults and expose a listener.
@@ -49,3 +53,14 @@ else
     exit 1
   fi
 fi
+
+# The file is bind-mounted by inode; the restart test updates it in place.
+restart_config="$(mktemp)"
+chmod 0644 "$restart_config"
+printf '%s\n' '{"ownerTimeZone":"UTC"}' > "$restart_config"
+container="$(docker run --detach --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --publish 127.0.0.1::8080 \
+  --mount "type=bind,source=$restart_config,target=/schedule.json,readonly" \
+  --env REGISTRATURA_CONFIG=/schedule.json "$image")"
+address="$(docker port "$container" 8080/tcp)"
+node scripts/restart-smoke.mjs "http://$address" "$container" "$restart_config"
