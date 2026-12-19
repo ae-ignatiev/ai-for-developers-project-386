@@ -349,13 +349,17 @@ export function BookingWizard({
   invitation,
   onExit,
   onBooked,
-  onInvitationChanged,
+  onInvitationStale,
+  onInvitationUnavailable,
+  refreshingInvitation,
 }: {
   token: string;
   invitation: PublicInvitation;
   onExit: () => void;
   onBooked: (meeting: MeetingConfirmation) => void;
-  onInvitationChanged: () => void;
+  onInvitationStale: () => void;
+  onInvitationUnavailable: (status: 404 | 410) => void;
+  refreshingInvitation: boolean;
 }) {
   const [state, dispatch] = useReducer(bookingWizardReducer, initialBookingWizardState);
   const [format, setFormat] = useState<Format>(invitation.formats[0]);
@@ -412,11 +416,11 @@ export function BookingWizard({
         void availability.refetch();
       } else if (
         failure instanceof ApiError &&
-        (failure.status === 404 ||
-          failure.status === 410 ||
-          failure.payload.error.code === "invitation_stale")
+        (failure.status === 404 || failure.status === 410)
       ) {
-        onInvitationChanged();
+        onInvitationUnavailable(failure.status);
+      } else if (failure instanceof ApiError && failure.payload.error.code === "invitation_stale") {
+        onInvitationStale();
       } else if (isUncertainMutationError(failure)) {
         setUncertain(true);
       }
@@ -425,19 +429,12 @@ export function BookingWizard({
     }
   }
 
-  if (error === "invitation_revoked" || error === "invitation_not_found") {
-    return (
-      <h2 role="alert" className="text-xl font-semibold">
-        {error === "invitation_revoked" ? "Приглашение отозвано" : "Приглашение не найдено"}
-      </h2>
-    );
-  }
   if (error === "invitation_stale") {
     return (
       <div className="space-y-3">
         <p role="alert">Условия приглашения изменились. Нужно выбрать параметры заново.</p>
-        <Button type="button" onClick={onInvitationChanged}>
-          Обновить приглашение
+        <Button type="button" disabled={refreshingInvitation} onClick={onInvitationStale}>
+          {refreshingInvitation ? "Обновляем приглашение…" : "Обновить приглашение"}
         </Button>
       </div>
     );

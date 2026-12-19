@@ -111,6 +111,120 @@ func TestConcurrentMeetings(t *testing.T) {
 	}
 }
 
+func TestMeetingCreateRacesWithInvitationEditAndRevoke(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 15, 7, 0, 0, 0, time.UTC)
+	for range 24 {
+		storage, other, invitation := bookingStore(t)
+		input := bookingInput(start, 30)
+		input.Format = domain.FormatOnline
+		input.Location = nil
+		input.WisherPhone = strptr("+79990000003")
+		begin := make(chan struct{})
+		var done sync.WaitGroup
+		var meeting domain.Meeting
+		var createErr, editErr, revokeErr error
+		done.Go(func() {
+			<-begin
+			meeting, createErr = storage.CreateMeeting(invitation.Token, input)
+		})
+		done.Go(func() {
+			<-begin
+			_, editErr = storage.UpdateInvitation(invitation.ID, domain.UpdateInvitationInput{
+				ExpectedRevision: 1, Name: "Другой телефон", DurationsMinutes: []int{30},
+				Formats: []domain.Format{domain.FormatOnline}, OwnerPhone: strptr("+79990000004"),
+			})
+		})
+		done.Go(func() {
+			<-begin
+			_, revokeErr = storage.RevokeInvitation(invitation.ID)
+		})
+		close(begin)
+		done.Wait()
+
+		if revokeErr != nil {
+			t.Fatal(revokeErr)
+		}
+		wantRevision := 3
+		if errors.Is(editErr, domain.ErrInvitationRevoked) {
+			wantRevision = 2
+		} else if editErr != nil {
+			t.Fatalf("racing edit: %v", editErr)
+		}
+		final, err := storage.GetInvitation(invitation.ID)
+		if err != nil || final.Revision != wantRevision || final.Status != domain.StatusRevoked {
+			t.Fatalf("final Invitation = %+v, %v; want revoked revision %d", final, err, wantRevision)
+		}
+
+		history, err := storage.ListInvitationMeetings(invitation.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		otherInput := bookingInput(start, 30)
+		_, otherErr := storage.CreateMeeting(other.Token, otherInput)
+		switch {
+		case createErr == nil:
+			if !slices.Equal(history, []domain.Meeting{meeting}) || meeting.OwnerPhone != "+79990000001" ||
+				meeting.WisherPhone != "+79990000003" || !errors.Is(otherErr, domain.ErrSlotUnavailable) {
+				t.Fatalf("commit lost or mutated after revoke: history=%+v, other create=%v", history, otherErr)
+			}
+		case errors.Is(createErr, domain.ErrInvitationRevoked),
+			editErr == nil && errors.Is(createErr, domain.ErrInvitationStale):
+			if meeting != (domain.Meeting{}) || len(history) != 0 || otherErr != nil {
+				t.Fatalf("failed create changed state: Meeting=%+v, history=%+v, other create=%v", meeting, history, otherErr)
+			}
+		default:
+			t.Fatalf("racing create = %v, edit = %v", createErr, editErr)
+		}
+	}
+}
+
+func TestRevokedInvitationHistoryKeepsPastAndFutureMeetings(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)
+	clock := &fakeClock{times: []time.Time{now}}
+	storage := memory.New(config.Defaults(), memory.WithClock(clock))
+	invitation, err := storage.CreateInvitation(fixedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := now.Add(24 * time.Hour)
+	future := past.Add(48 * time.Hour)
+	later, err := storage.CreateMeeting(invitation.Token, bookingInput(future, 30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier, err := storage.CreateMeeting(invitation.Token, bookingInput(past, 30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.times = []time.Time{past.Add(time.Hour)}
+	if _, err := storage.RevokeInvitation(invitation.ID); err != nil {
+		t.Fatal(err)
+	}
+	history, err := storage.ListInvitationMeetings(invitation.ID)
+	want := []domain.Meeting{earlier, later}
+	if err != nil || !slices.Equal(history, want) {
+		t.Fatalf("revoked history = %+v, %v; want %+v", history, err, want)
+	}
+	history[0].Location = "Подмена"
+	reread, err := storage.ListInvitationMeetings(invitation.ID)
+	if err != nil || !slices.Equal(reread, want) {
+		t.Fatalf("changing a returned snapshot mutated history: %+v, %v", reread, err)
+	}
+	other, err := storage.CreateInvitation(fixedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	available, err := storage.GetPublicAvailability(other.Token, "2026-12-17", 30)
+	if err != nil || len(available.Starts) == 0 || slices.ContainsFunc(available.Starts, future.Equal) {
+		t.Fatalf("revoked Meeting's interval should be absent from availability: %+v, %v", available, err)
+	}
+	if _, err := storage.CreateMeeting(other.Token, bookingInput(future, 30)); !errors.Is(err, domain.ErrSlotUnavailable) {
+		t.Fatalf("booking revoked Meeting's interval returned %v", err)
+	}
+}
+
 func TestOfflineMeetingKeepsFinalLocationAfterInvitationEdit(t *testing.T) {
 	t.Parallel()
 	storage, first, second := bookingStore(t)

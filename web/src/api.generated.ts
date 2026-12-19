@@ -112,6 +112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/invitations/{invitationId}/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Invitation Meeting history
+         * @description Returns immutable past and future Meeting snapshots for an active or revoked Invitation.
+         */
+        get: operations["getInvitationHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/invitations/{invitationId}/revoke": {
         parameters: {
             query?: never;
@@ -433,6 +453,19 @@ export interface components {
              * @enum {string}
              */
             status: "ok";
+        };
+        /**
+         * @description Read-only Meeting snapshots for one Invitation.
+         * @example {
+         *       "meetings": []
+         *     }
+         */
+        InvitationHistory: {
+            /**
+             * @description All Meetings booked through the Invitation, sorted by start instant then id.
+             * @example []
+             */
+            meetings: components["schemas"]["OwnerMeeting"][];
         };
         /**
          * @description Owner Invitation collection.
@@ -1592,6 +1625,52 @@ export interface operations {
             };
             /** @description HTTP 422 semantic validation error. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getInvitationHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque internal Invitation identifier. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "meetings": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationHistory"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

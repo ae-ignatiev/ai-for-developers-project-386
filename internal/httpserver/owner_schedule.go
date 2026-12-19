@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -21,6 +22,27 @@ type ownerMeetingResponse struct {
 	Location     string `json:"location,omitempty"`
 	OwnerPhone   string `json:"ownerPhone,omitempty"`
 	WisherPhone  string `json:"wisherPhone,omitempty"`
+}
+
+type invitationHistoryResponse struct {
+	Meetings []ownerMeetingResponse `json:"meetings"`
+}
+
+func (s *server) serveInvitationHistory(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeMethodNotAllowed(w, r, "GET, HEAD")
+		return
+	}
+	meetings, err := s.store.ListInvitationMeetings(id)
+	if errors.Is(err, domain.ErrInvitationNotFound) {
+		writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")
+		return
+	}
+	if err != nil {
+		writeInternalError(w, r)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, invitationHistoryResponse{Meetings: toOwnerMeetings(meetings)}, true)
 }
 
 func (s *server) serveDashboard(w http.ResponseWriter, r *http.Request) {
@@ -65,8 +87,15 @@ func writeOwnerSchedule(w http.ResponseWriter, r *http.Request, schedule domain.
 		writeInternalError(w, r)
 		return
 	}
-	meetings := make([]ownerMeetingResponse, 0, len(schedule.Meetings))
-	for _, meeting := range schedule.Meetings {
+	writeJSON(w, r, http.StatusOK, ownerScheduleResponse{
+		OwnerTimeZone: schedule.OwnerTimeZone, CurrentDate: schedule.CurrentDate,
+		Month: schedule.Month, Meetings: toOwnerMeetings(schedule.Meetings),
+	}, true)
+}
+
+func toOwnerMeetings(source []domain.Meeting) []ownerMeetingResponse {
+	meetings := make([]ownerMeetingResponse, 0, len(source))
+	for _, meeting := range source {
 		meetings = append(meetings, ownerMeetingResponse{
 			meetingConfirmation: newMeetingConfirmation(meeting),
 			InvitationID:        meeting.InvitationID,
@@ -75,8 +104,5 @@ func writeOwnerSchedule(w http.ResponseWriter, r *http.Request, schedule domain.
 			WisherPhone:         meeting.WisherPhone,
 		})
 	}
-	writeJSON(w, r, http.StatusOK, ownerScheduleResponse{
-		OwnerTimeZone: schedule.OwnerTimeZone, CurrentDate: schedule.CurrentDate,
-		Month: schedule.Month, Meetings: meetings,
-	}, true)
+	return meetings
 }

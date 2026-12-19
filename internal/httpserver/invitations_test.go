@@ -304,6 +304,10 @@ func TestStrictTransportHTTP(t *testing.T) {
 
 type failingStore struct{}
 
+func (failingStore) ListInvitationMeetings(string) ([]domain.Meeting, error) {
+	return nil, store.ErrInternal
+}
+
 func (failingStore) GetDashboard() (domain.OwnerSchedule, error) {
 	return domain.OwnerSchedule{}, store.ErrInternal
 }

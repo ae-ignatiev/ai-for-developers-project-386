@@ -1,9 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { MeetingConfirmation } from "../../api/client";
-
-function instantLabel(instant: string) {
-  return `${instant.slice(0, 10)} ${instant.slice(11, 16)} (UTC${instant.endsWith("Z") ? "+00:00" : instant.slice(-6)})`;
-}
+import { instantLabel } from "@/lib/time";
 
 export function BookingConfirmation({
   meeting,

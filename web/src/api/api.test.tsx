@@ -20,6 +20,7 @@ import {
   useCalendar,
   useCreateInvitation,
   useCreateMeeting,
+  useInvitationHistory,
   useDashboard,
   useInvitations,
   usePublicInvitation,
@@ -107,7 +108,7 @@ function renderWithClient(client: ReturnType<typeof createQueryClient>, ui: Reac
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-it("refreshes both Owner views and all active availability after booking without reloading public metadata", async () => {
+it("refreshes Owner schedule and history and all active availability after booking without reloading public metadata", async () => {
   const date = "2026-12-21";
   const start = "2026-12-21T09:00:00+03:00";
   const meeting = {
@@ -151,6 +152,9 @@ it("refreshes both Owner views and all active availability after booking without
     http.get("/api/owner/calendar", () =>
       HttpResponse.json<Calendar>({ ...schedule(), month: "2026-12" }),
     ),
+    http.get("/api/owner/invitations/invitation/meetings", () =>
+      HttpResponse.json({ meetings: schedule().meetings }),
+    ),
     http.post("/api/public/invitations/booking-token/meetings", () => {
       booked = true;
       return HttpResponse.json(meeting, { status: 201 });
@@ -163,6 +167,7 @@ it("refreshes both Owner views and all active availability after booking without
     const second = useAvailability("other-token", date, 60);
     const dashboard = useDashboard();
     const calendar = useCalendar("2026-12");
+    const history = useInvitationHistory("invitation");
     const booking = useCreateMeeting("booking-token");
     return (
       <>
@@ -171,6 +176,7 @@ it("refreshes both Owner views and all active availability after booking without
         <p>other-token:{second.data?.starts.length}</p>
         <p>agenda:{dashboard.data?.meetings.length}</p>
         <p>month:{calendar.data?.meetings.length}</p>
+        <p>history:{history.data?.meetings.length}</p>
         <button
           type="button"
           onClick={() =>
@@ -193,12 +199,12 @@ it("refreshes both Owner views and all active availability after booking without
 
   try {
     renderWithClient(createQueryClient({ retryDelay: 0 }), <BookingAndReaders />);
-    for (const text of ["public:1", "booked-token:1", "agenda:0", "month:0"]) {
+    for (const text of ["public:1", "booked-token:1", "agenda:0", "month:0", "history:0"]) {
       expect(await screen.findByText(text)).toBeVisible();
     }
     await waitFor(() => expect(otherAvailabilityReads).toBe(1));
     await userEvent.click(screen.getByRole("button", { name: "Book" }));
-    for (const text of ["agenda:1", "month:1", "booked-token:0", "other-token:0"]) {
+    for (const text of ["agenda:1", "month:1", "history:1", "booked-token:0", "other-token:0"]) {
       expect(await screen.findByText(text)).toBeVisible();
     }
     expect(otherAvailabilityReads).toBe(2);

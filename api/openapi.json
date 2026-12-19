@@ -517,6 +517,62 @@
         }
       }
     },
+    "/api/owner/invitations/{invitationId}/meetings": {
+      "get": {
+        "operationId": "getInvitationHistory",
+        "summary": "Read Invitation Meeting history",
+        "description": "Returns immutable past and future Meeting snapshots for an active or revoked Invitation.",
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "description": "Opaque internal Invitation identifier.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationHistory"
+                },
+                "example": {
+                  "meetings": []
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Owner Invitations"
+        ]
+      }
+    },
     "/api/owner/invitations/{invitationId}/revoke": {
       "post": {
         "operationId": "revokeInvitation",
@@ -1262,6 +1318,26 @@
         "description": "Health of the application process, without external dependency checks.",
         "example": {
           "status": "ok"
+        }
+      },
+      "InvitationHistory": {
+        "type": "object",
+        "required": [
+          "meetings"
+        ],
+        "properties": {
+          "meetings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerMeeting"
+            },
+            "description": "All Meetings booked through the Invitation, sorted by start instant then id.",
+            "example": []
+          }
+        },
+        "description": "Read-only Meeting snapshots for one Invitation.",
+        "example": {
+          "meetings": []
         }
       },
       "InvitationList": {

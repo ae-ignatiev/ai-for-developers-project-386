@@ -95,6 +95,10 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 			s.revokeInvitation(w, r, id)
 			return
 		}
+		if action == "meetings" {
+			s.serveInvitationHistory(w, r, id)
+			return
+		}
 		notFoundAPI(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/public/invitations/"):
 		rest := strings.TrimPrefix(r.URL.Path, "/api/public/invitations/")

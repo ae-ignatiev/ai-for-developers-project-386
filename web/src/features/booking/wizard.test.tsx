@@ -42,7 +42,9 @@ function openWizard() {
         invitation={publicInvitation()}
         onExit={() => {}}
         onBooked={() => {}}
-        onInvitationChanged={() => {}}
+        onInvitationStale={() => {}}
+        onInvitationUnavailable={() => {}}
+        refreshingInvitation={false}
       />
     </QueryClientProvider>,
   );

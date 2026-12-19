@@ -37,7 +37,7 @@ afterAll(() => server.close());
 
 function openPublicPage() {
   const queryClient = createQueryClient({ retryDelay: 0 });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/i/secret-token"]}>
         <Routes>
@@ -46,6 +46,7 @@ function openPublicPage() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 function freeStarts(starts: string[]) {
@@ -252,12 +253,12 @@ it("keeps the start and draft after a lost response and never retries on reconne
 });
 
 it("announces field errors and keeps the selected start and draft after a server error", async () => {
-  let posts = 0;
+  const attempts: MeetingInput[] = [];
   server.use(
     http.get(`${publicPath}/availability`, () => freeStarts([firstStart])),
-    http.post(`${publicPath}/meetings`, () => {
-      posts++;
-      return posts === 1
+    http.post(`${publicPath}/meetings`, async ({ request }) => {
+      attempts.push((await request.json()) as MeetingInput);
+      return attempts.length === 1
         ? HttpResponse.json(
             errorEnvelope("validation_failed", "Ошибка", [{ path: "/location", code: "too_long" }]),
             { status: 422 },
@@ -277,8 +278,84 @@ it("announces field errors and keeps the selected start and draft after a server
   await user.type(location, "Зал");
   await user.click(submit);
   expect(await screen.findByRole("alert")).toHaveTextContent(/Встреча могла быть создана/);
-  expect(posts).toBe(2);
+  expect(attempts).toHaveLength(2);
   expect(screen.getByText("09:00–09:30")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Название встречи" })).toHaveValue("Обсуждение");
+  expect(screen.getByRole("textbox", { name: "Ваше имя" })).toHaveValue("Анна");
+  expect(screen.getByRole("textbox", { name: "Комментарий" })).toHaveValue("У входа");
+  expect(screen.getByRole("radio", { name: "Офлайн" })).toBeChecked();
   expect(location).toHaveValue("Зал");
   expect(submit).toBeEnabled();
+  await user.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Встреча могла быть создана/);
+  const expected = {
+    expectedRevision: 1,
+    start: firstStart,
+    durationMinutes: 30,
+    title: "Обсуждение",
+    wisherName: "Анна",
+    comment: "У входа",
+    format: "offline",
+    location: "Зал",
+  };
+  expect(attempts).toEqual([{ ...expected, location: "Кафе" }, expected, expected]);
+});
+
+it("submits the open draft against its original revision after a background refresh", async () => {
+  let edited = false;
+  const attempts: MeetingInput[] = [];
+  server.use(
+    http.get(publicPath, () =>
+      HttpResponse.json(
+        edited ? publicInvitation({ revision: 2, durationsMinutes: [60] }) : publicInvitation(),
+      ),
+    ),
+    http.get(`${publicPath}/availability`, () => freeStarts([firstStart])),
+    http.post(`${publicPath}/meetings`, async ({ request }) => {
+      attempts.push((await request.json()) as MeetingInput);
+      return HttpResponse.json(errorEnvelope("invitation_stale"), { status: 409 });
+    }),
+  );
+  const { queryClient } = openPublicPage();
+  const user = await enterOfflineDetails();
+  edited = true;
+  await act(async () => queryClient.refetchQueries({ type: "active" }));
+  await user.click(screen.getByRole("button", { name: "Записаться" }));
+
+  expect(await screen.findByRole("button", { name: "60 минут" })).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/Условия приглашения изменились/);
+  expect(screen.getByRole("button", { name: "Продолжить" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "30 минут" })).not.toBeInTheDocument();
+  expect(attempts.map(({ expectedRevision }) => expectedRevision)).toEqual([1]);
+});
+
+it("shows only the revocation after a revoked submit even if metadata becomes unavailable", async () => {
+  let revoked = false;
+  let posts = 0;
+  server.use(
+    http.get(publicPath, () =>
+      revoked
+        ? HttpResponse.json(errorEnvelope("internal_error"), { status: 500 })
+        : HttpResponse.json(publicInvitation()),
+    ),
+    http.get(`${publicPath}/availability`, () => freeStarts([firstStart])),
+    http.post(`${publicPath}/meetings`, () => {
+      revoked = true;
+      posts++;
+      return HttpResponse.json(errorEnvelope("invitation_revoked"), { status: 410 });
+    }),
+  );
+  const { queryClient } = openPublicPage();
+  const user = await enterDetails();
+  await user.click(screen.getByRole("radio", { name: "Онлайн — телефонный звонок" }));
+  await user.type(screen.getByRole("textbox", { name: "Ваш телефон" }), "+79990000001");
+  expect(screen.getByText("+79991234567")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Записаться" }));
+  expect(await screen.findByRole("heading", { name: "Приглашение отозвано" })).toBeVisible();
+  await act(async () => queryClient.refetchQueries({ type: "active" }));
+  expect(screen.getByRole("heading", { name: "Приглашение отозвано" })).toBeVisible();
+  expect(screen.queryByText("+79991234567")).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Записаться" })).not.toBeInTheDocument();
+  expect(posts).toBe(1);
 });

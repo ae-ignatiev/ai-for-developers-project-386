@@ -1,13 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
+import type { components } from "../../api.generated";
 import { errorEnvelope, ownerInvitation, publicInvitation } from "../../test/fixtures";
 
-const server = setupServer();
+const server = setupServer(
+  http.get("/api/owner/invitations/:id/meetings", () => HttpResponse.json({ meetings: [] })),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
@@ -94,6 +97,63 @@ describe("Owner invitations list and detail", () => {
       screen.getByText("Приглашение отозвано: желающие не могут открыть его по ссылке."),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Скопировать ссылку" })).toBeNull();
+    expect(await screen.findByText("По этому приглашению пока нет встреч.")).toBeVisible();
+  });
+
+  it("shows read-only history with the booked details of both formats after revocation", async () => {
+    const history: components["schemas"]["InvitationHistory"] = {
+      meetings: [
+        {
+          id: "offline",
+          invitationId: "id-1",
+          format: "offline",
+          title: "Утреннее обсуждение",
+          wisherName: "Анна",
+          start: "2026-12-21T09:00:00+03:00",
+          end: "2026-12-21T09:30:00+03:00",
+          durationMinutes: 30,
+          location: "Кафе",
+          comment: "У входа",
+        },
+        {
+          id: "online",
+          invitationId: "id-1",
+          format: "online",
+          title: "Дневной звонок",
+          wisherName: "Иван",
+          start: "2026-12-21T12:00:00+03:00",
+          end: "2026-12-21T13:00:00+03:00",
+          durationMinutes: 60,
+          ownerPhone: "+79991234568",
+          wisherPhone: "+79990000001",
+        },
+      ],
+    };
+    server.use(
+      http.get("/api/owner/invitations/id-1", () =>
+        HttpResponse.json(ownerInvitation({ status: "revoked" })),
+      ),
+      http.get("/api/owner/invitations/id-1/meetings", () => HttpResponse.json(history)),
+    );
+    renderAt("/owner/invitations/id-1");
+    const region = within(await screen.findByRole("region", { name: "История встреч" }));
+    await region.findByRole("heading", { name: "Дневной звонок" });
+    const [offline, online] = region.getAllByRole("listitem").map((row) => within(row));
+    for (const value of ["Утреннее обсуждение", "Анна", "Офлайн", "Кафе", "У входа", "30 мин"]) {
+      expect(offline.getByText(value)).toBeVisible();
+    }
+    expect(offline.getByText("2026-12-21 09:00 (UTC+03:00)")).toBeVisible();
+    for (const value of [
+      "Дневной звонок",
+      "Иван",
+      "Онлайн",
+      "Телефон владельца: +79991234568",
+      "Телефон желающего: +79990000001",
+    ]) {
+      expect(online.getByText(value)).toBeVisible();
+    }
+    expect(region.queryByRole("button")).not.toBeInTheDocument();
+    expect(region.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("shows a clear missing state for an unknown invitation", async () => {

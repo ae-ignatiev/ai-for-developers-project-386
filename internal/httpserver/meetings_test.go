@@ -248,6 +248,65 @@ func TestOfflineMeetingCreateErrorsHTTP(t *testing.T) {
 	}
 }
 
+func TestOpenFormSubmissionErrorPrecedenceHTTP(t *testing.T) {
+	t.Parallel()
+	handler, _ := newAvailabilityHandler(t)
+	assertPost := func(path, payload string, status int, code string) {
+		t.Helper()
+		response, body := request(t, handler, http.MethodPost, path, payload, "application/json")
+		if response.StatusCode != status {
+			t.Fatalf("submit = %d, want %d: %s", response.StatusCode, status, body)
+		}
+		assertJSONHeaders(t, response)
+		assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, status, response.Header.Get("Content-Type"), body)
+		assertErrorCode(t, body, code)
+		for _, private := range []string{"token-1", "Тема", "Кафе", "Офис", "+79991234567", "09:00"} {
+			if strings.Contains(string(body), private) {
+				t.Fatalf("error revealed %q: %s", private, body)
+			}
+		}
+	}
+	response, body := request(t, handler, http.MethodPost, meetingPath, meetingBody, "application/json")
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("book selected slot = %d: %s", response.StatusCode, body)
+	}
+	unoffered := strings.Replace(meetingBody, `"durationMinutes":60`, `"durationMinutes":45`, 1)
+	assertPost("/api/public/invitations/missing/meetings", unoffered, 404, "invitation_not_found")
+	assertPost(meetingPath, meetingBody, 409, "slot_unavailable")
+	assertPost(meetingPath, unoffered, 422, "validation_failed")
+
+	const detail = "/api/owner/invitations/id-1"
+	noOp := strings.TrimSuffix(validCreateBody(), "}") + `,"expectedRevision":1}`
+	response, body = request(t, handler, http.MethodPut, detail, noOp, "application/json")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("no-op edit = %d: %s", response.StatusCode, body)
+	}
+	assertPost(meetingPath, meetingBody, 409, "invitation_stale")
+	assertPost(meetingPath, unoffered, 409, "invitation_stale")
+
+	response, body = request(t, handler, http.MethodPost, detail+"/revoke", "", "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("revoke = %d: %s", response.StatusCode, body)
+	}
+	assertPost(meetingPath, unoffered, 410, "invitation_revoked")
+	malformedFields := strings.Replace(meetingBody, `" Кафе "`, `" "`, 1)
+	assertPost(meetingPath, malformedFields, 422, "validation_failed")
+
+	response, body = request(t, handler, http.MethodGet, detail+"/meetings", "", "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("history = %d: %s", response.StatusCode, body)
+	}
+	var history struct {
+		Meetings []json.RawMessage `json:"meetings"`
+	}
+	if err := json.Unmarshal(body, &history); err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Meetings) != 1 {
+		t.Fatalf("failed submissions changed the history: %s", body)
+	}
+}
+
 func TestOfflineMeetingInternalErrorHTTP(t *testing.T) {
 	t.Parallel()
 	handler := testHandler(failingStore{})
