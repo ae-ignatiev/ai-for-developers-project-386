@@ -40,6 +40,48 @@ func bookingInput(start time.Time, minutes int) domain.MeetingCreateInput {
 	}
 }
 
+func TestBookingRechecksClockAndWindowAtCreate(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 6, 0, 0, 0, time.UTC)
+	clock := &fakeClock{times: []time.Time{now, now, now.Add(15 * time.Minute)}}
+	cfg := config.Defaults()
+	// Keep the default window, but open its last date (a Sunday).
+	cfg.WorkingHours["sunday"] = cfg.WorkingHours["monday"]
+	storage := memory.New(cfg, memory.WithClock(clock))
+	invitation, err := storage.CreateInvitation(fixedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	availability, err := storage.GetPublicAvailability(invitation.Token, "2026-12-14", 30)
+	if err != nil || len(availability.Starts) == 0 || !availability.Starts[0].Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("first available start must be after now: %+v, %v", availability, err)
+	}
+	for _, start := range []time.Time{now, availability.Starts[0], now.AddDate(0, 0, 14)} {
+		if _, err := storage.CreateMeeting(invitation.Token, bookingInput(start, 30)); !errors.Is(err, domain.ErrSlotUnavailable) {
+			t.Errorf("start %s = %v, want slot unavailable", start, err)
+		}
+	}
+	lastDate, err := storage.GetPublicAvailability(invitation.Token, "2026-12-27", 30)
+	if err != nil || len(lastDate.Starts) == 0 {
+		t.Fatalf("the fourteenth date must have starts: %+v, %v", lastDate, err)
+	}
+	afterWindow, err := storage.GetPublicAvailability(invitation.Token, "2026-12-28", 30)
+	if err != nil || len(afterWindow.Starts) != 0 {
+		t.Fatalf("the fifteenth date must be outside the window: %+v, %v", afterWindow, err)
+	}
+	beforeBooking := clock.calls
+	if _, err := storage.CreateMeeting(invitation.Token, bookingInput(now.Add(30*time.Minute), 30)); err != nil {
+		t.Fatal(err)
+	}
+	if read := clock.calls - beforeBooking; read != 1 {
+		t.Errorf("booking read the clock %d times, want one", read)
+	}
+	meetings, err := storage.ListInvitationMeetings(invitation.ID)
+	if err != nil || len(meetings) != 1 || !meetings[0].Start.Equal(now.Add(30*time.Minute)) {
+		t.Fatalf("only the next future start can commit: %+v, %v", meetings, err)
+	}
+}
+
 func TestConcurrentMeetings(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 15, 6, 0, 0, 0, time.UTC)

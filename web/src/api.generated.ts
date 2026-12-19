@@ -391,6 +391,8 @@ export interface components {
              *     ]
              */
             fieldErrors?: components["schemas"]["FieldError"][];
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description Common envelope for every declared API error response.
@@ -410,6 +412,8 @@ export interface components {
              *     }
              */
             error: components["schemas"]["ErrorDetail"];
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description One semantic validation violation at a JSON Pointer path.
@@ -1049,6 +1053,8 @@ export interface components {
              *     ]
              */
             starts: string[];
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description Public Invitation details exposed to a Wisher by secret token.
@@ -1130,6 +1136,8 @@ export interface components {
              * @example 15
              */
             startGridMinutes: number;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description Mutable Invitation parameters supplied by the Owner on edit, fully replacing the previous values.
@@ -1242,6 +1250,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1259,6 +1269,8 @@ export interface operations {
             /** @description HTTP 400 bad request error. */
             400: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1268,6 +1280,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1288,6 +1302,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1304,6 +1320,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1324,6 +1342,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1338,6 +1358,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1379,6 +1401,8 @@ export interface operations {
             /** @description The request has succeeded and a new resource has been created as a result. */
             201: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1410,6 +1434,8 @@ export interface operations {
             /** @description HTTP 400 bad request error. */
             400: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1419,6 +1445,8 @@ export interface operations {
             /** @description HTTP 413 request body too large error. */
             413: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1428,6 +1456,8 @@ export interface operations {
             /** @description HTTP 415 unsupported media type error. */
             415: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1437,6 +1467,8 @@ export interface operations {
             /** @description HTTP 422 semantic validation error. */
             422: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1446,6 +1478,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1469,6 +1503,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1495,6 +1531,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1504,6 +1542,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1545,6 +1585,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1572,6 +1614,8 @@ export interface operations {
             /** @description HTTP 400 bad request error. */
             400: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1581,6 +1625,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1590,6 +1636,8 @@ export interface operations {
             /** @description HTTP 409 stale invitation revision error. */
             409: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1599,6 +1647,8 @@ export interface operations {
             /** @description HTTP 410 invitation revoked error. */
             410: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1608,6 +1658,8 @@ export interface operations {
             /** @description HTTP 413 request body too large error. */
             413: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1617,6 +1669,8 @@ export interface operations {
             /** @description HTTP 415 unsupported media type error. */
             415: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1626,6 +1680,8 @@ export interface operations {
             /** @description HTTP 422 semantic validation error. */
             422: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1635,6 +1691,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1658,6 +1716,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1672,6 +1732,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1681,6 +1743,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1704,6 +1768,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1731,6 +1797,8 @@ export interface operations {
             /** @description HTTP 400 bad request error. */
             400: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1740,6 +1808,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1749,6 +1819,8 @@ export interface operations {
             /** @description HTTP 413 request body too large error. */
             413: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1758,6 +1830,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1781,6 +1855,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1807,6 +1883,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1816,6 +1894,8 @@ export interface operations {
             /** @description HTTP 410 invitation revoked error. */
             410: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1825,6 +1905,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1853,6 +1935,8 @@ export interface operations {
             /** @description The request has succeeded. */
             200: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1872,6 +1956,8 @@ export interface operations {
             /** @description HTTP 400 bad request error. */
             400: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1881,6 +1967,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1890,6 +1978,8 @@ export interface operations {
             /** @description HTTP 410 invitation revoked error. */
             410: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1899,6 +1989,8 @@ export interface operations {
             /** @description HTTP 422 semantic validation error. */
             422: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1908,6 +2000,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1936,6 +2030,8 @@ export interface operations {
             /** @description The request has succeeded and a new resource has been created as a result. */
             201: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1945,6 +2041,8 @@ export interface operations {
             /** @description HTTP 400 bad request error. */
             400: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1954,6 +2052,8 @@ export interface operations {
             /** @description HTTP 404 invitation not found error. */
             404: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1963,6 +2063,8 @@ export interface operations {
             /** @description HTTP 409: invitation_stale when the revision changed, or slot_unavailable when the selected start is no longer valid. */
             409: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1972,6 +2074,8 @@ export interface operations {
             /** @description HTTP 410 invitation revoked error. */
             410: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1981,6 +2085,8 @@ export interface operations {
             /** @description HTTP 413 request body too large error. */
             413: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1990,6 +2096,8 @@ export interface operations {
             /** @description HTTP 415 unsupported media type error. */
             415: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -1999,6 +2107,8 @@ export interface operations {
             /** @description HTTP 422 semantic validation error. */
             422: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -2008,6 +2118,8 @@ export interface operations {
             /** @description HTTP 500 internal error. */
             500: {
                 headers: {
+                    /** @description Responses must not be stored in a cache. */
+                    "Cache-Control": "no-store";
                     [name: string]: unknown;
                 };
                 content: {

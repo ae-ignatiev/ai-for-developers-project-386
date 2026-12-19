@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { components } from "../src/api.generated";
+import { activate, checkPage, tabTo } from "./accessibility";
+import { test } from "./fixtures";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -13,6 +15,8 @@ test("Owner creates an Invitation, copies its link, and Wisher opens public deta
 
   await page.goto("/owner/invitations");
   await expect(page.getByRole("heading", { name: "Приглашения" })).toBeVisible();
+  await expect(page.getByText("Приглашений пока нет.")).toBeVisible();
+  await checkPage(page);
   await page.getByRole("link", { name: "Создать приглашение" }).click();
   await expect(page.getByRole("heading", { name: "Новое приглашение" })).toBeVisible();
 
@@ -38,6 +42,10 @@ test("Owner creates an Invitation, copies its link, and Wisher opens public deta
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toBe(displayedLink);
 
+  await page.getByRole("link", { name: "Приглашения", exact: true }).click();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  await checkPage(page);
+
   await page.goto(copied);
   await expect(page.getByRole("heading", { name: "Запись на встречу" })).toBeVisible();
   await expect(page.getByText(description)).toBeVisible();
@@ -53,6 +61,7 @@ test("Owner creates an Invitation, copies its link, and Wisher opens public deta
   await page.goto(`/i/${"x".repeat(43)}`);
   await expect(page.getByRole("heading", { name: "Запись на встречу" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Приглашение не найдено" })).toBeVisible();
+  await checkPage(page);
 });
 
 async function openMeetingForm(page: Page, day: string, start: string, duration = 30) {
@@ -70,7 +79,7 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
   page,
   context,
   request,
-}, testInfo) => {
+}) => {
   const suffix = `${test.info().project.name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const name = `Приглашение ${suffix}`;
   const editedName = `Приглашение ${suffix} — новая версия`;
@@ -79,16 +88,24 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
   const wisherPhone = "+79990000001";
 
   await page.goto("/owner/invitations");
-  await page.getByRole("link", { name: "Создать приглашение" }).click();
-  await page.getByRole("button", { name: "Создать приглашение" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await page.getByLabel("Название (только для владельца)").fill(name);
+  await activate(page, page.getByRole("link", { name: "Создать приглашение" }));
+  await expect(page.getByRole("heading", { name: "Новое приглашение" })).toBeFocused();
+  await checkPage(page);
+  await activate(page, page.getByRole("button", { name: "Создать приглашение" }));
+  await expect(page.getByRole("alert")).toHaveText(/Проверьте/);
+  const ownerName = page.getByRole("textbox", { name: "Название (только для владельца)" });
+  await expect(ownerName).toBeFocused();
+  await expect(ownerName).toHaveAccessibleDescription(/Обязательное поле/);
+  await checkPage(page);
+  await page.keyboard.insertText(name);
   await page.getByLabel("Место по умолчанию (необязательно)").fill("Старое место");
-  await page.getByRole("checkbox", { name: "Онлайн" }).check();
+  await tabTo(page, page.getByRole("checkbox", { name: "Онлайн" }));
+  await page.keyboard.press("Space");
   await page.getByLabel("Телефон владельца").fill(ownerPhone);
-  await page.getByRole("button", { name: "Создать приглашение" }).click();
+  await activate(page, page.getByRole("button", { name: "Создать приглашение" }));
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/owner\/invitations\/[^/]+$/);
+  await expect(page.getByRole("heading", { name: "Приглашение", exact: true })).toBeFocused();
   const detailUrl = page.url();
   const origin = new URL(detailUrl).origin;
   const publicLink = await page.locator("code").innerText();
@@ -98,6 +115,7 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(publicLink);
   const history = page.getByRole("region", { name: "История встреч" });
   await expect(history.getByText("По этому приглашению пока нет встреч.")).toBeVisible();
+  await checkPage(page);
 
   const publicAPI = `/api/public/invitations/${new URL(publicLink).pathname.slice(3)}`;
   const meta = await request.get(publicAPI);
@@ -115,10 +133,7 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
     year: "numeric",
     timeZone: "UTC",
   }).format(date);
-  const mobile = testInfo.project.name === "mobile-chromium";
-  const [early, late, draftStart] = mobile
-    ? ["11:00", "11:30", "12:00"]
-    : ["09:00", "09:30", "10:00"];
+  const [early, late, draftStart] = ["09:00", "09:30", "10:00"];
   const wisher = await context.newPage();
   const submit = wisher.getByRole("button", { name: "Записаться" });
   async function submitMeeting(status: number) {
@@ -171,23 +186,55 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
   }
   await page.reload();
   await expectHistory();
+  await checkPage(page);
   await wisher.goto(publicLink);
   await wisher.getByRole("button", { name: "Выбрать время" }).click();
   await openMeetingForm(wisher, day, draftStart);
   await fillDraft("Открыто до изменения", true);
 
-  await page.getByRole("link", { name: "Изменить" }).click();
-  await expect(page.getByRole("heading", { name: "Редактирование приглашения" })).toBeVisible();
+  await activate(page, page.getByRole("link", { name: "Изменить" }));
+  await expect(page.getByRole("heading", { name: "Редактирование приглашения" })).toBeFocused();
   await expect(page.getByLabel("Название (только для владельца)")).toHaveValue(name);
   await expect(page.getByLabel("Место по умолчанию (необязательно)")).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
+  const editName = page.getByRole("textbox", { name: "Название (только для владельца)" });
+  const save = page.getByRole("button", { name: "Сохранить" });
+  const ownerAPI = `/api${new URL(detailUrl).pathname}`;
+  const current = await request.get(ownerAPI);
+  expect(current.status()).toBe(200);
+  const original: components["schemas"]["OwnerInvitation"] = await current.json();
+  const concurrentlyEdited = await request.put(ownerAPI, {
+    data: {
+      expectedRevision: original.revision,
+      name: original.name,
+      formats: original.formats,
+      durationsMinutes: original.durationsMinutes,
+      defaultOfflineLocation: "Зал после изменения",
+      ownerPhone,
+    },
+  });
+  expect(concurrentlyEdited.status()).toBe(200);
+  await activate(page, save);
+  const staleEditor = page.getByRole("status").filter({ hasText: /Приглашение изменилось/ });
+  await expect(staleEditor).toBeFocused();
+  await expect(page.getByLabel("Место по умолчанию (необязательно)")).toHaveValue(
+    "Зал после изменения",
+  );
+  await checkPage(page);
+
+  await editName.clear();
+  await activate(page, save);
+  await expect(page.getByRole("alert")).toHaveText(/Проверьте/);
+  await expect(editName).toBeFocused();
+  await expect(editName).toHaveAccessibleDescription("Обязательное поле");
+  await checkPage(page);
   await page.getByLabel("Название (только для владельца)").fill(editedName);
   await page.getByRole("checkbox", { name: "Офлайн" }).uncheck();
   await page.getByLabel("Телефон владельца").fill(newPhone);
   await page.getByRole("button", { name: "Добавить длительность" }).click();
   await page.getByLabel("Длительность 2, минут").fill("60");
-  await page.getByRole("button", { name: "Сохранить" }).click();
+  await activate(page, save);
   await expect(page).toHaveURL(/\/owner\/invitations\/[^/]+$/);
   await expect(page.getByRole("heading", { name: editedName })).toBeVisible();
 
@@ -205,18 +252,24 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
   await fillDraft("Открыто до отзыва", true);
 
   await expect(page.getByRole("heading", { name: editedName })).toBeVisible();
-  await page.getByRole("button", { name: "Отозвать приглашение" }).click();
+  const revoke = page.getByRole("button", { name: "Отозвать приглашение" });
+  const cancel = page.getByRole("button", { name: "Оставить активным" });
+  await activate(page, revoke);
   await expect(page.getByRole("group", { name: "Подтверждение отзова приглашения" })).toBeVisible();
+  await expect(cancel).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-  await page.getByRole("button", { name: "Оставить активным" }).click();
+  await activate(page, cancel);
   await expect(page.getByRole("group", { name: "Подтверждение отзова приглашения" })).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Отозвать приглашение" }).click();
-  await page.getByRole("button", { name: "Да, отозвать" }).click();
+  await expect(revoke).toBeFocused();
+  await activate(page, revoke);
+  await activate(page, page.getByRole("button", { name: "Да, отозвать" }));
 
   await expect(page.getByText("Отозвано", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: editedName })).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Приглашение отозвано:" })).toBeVisible();
   await expect(
     page.getByText("Приглашение отозвано: желающие не могут открыть его по ссылке."),
   ).toBeVisible();

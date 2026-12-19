@@ -1,10 +1,10 @@
-import { useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, type OwnerInvitation } from "../../api/client";
 import { useInvitation, useUpdateInvitation } from "../../api/query";
 import { Button } from "@/components/ui/button";
-import { InvitationFields } from "./fields";
+import { InvitationFields, useInvitationErrorFocus } from "./fields";
 import { invitationFormReducer, invitationFormStateFrom, toUpdateInvitationInput } from "./form";
 import { invitationErrorMessage } from "./validation";
 
@@ -24,6 +24,11 @@ function InvitationEditor({
   const [state, dispatch] = useReducer(invitationFormReducer, invitationFormStateFrom(invitation));
   const mutation = useUpdateInvitation();
   const navigate = useNavigate();
+  const form = useInvitationErrorFocus(mutation.error);
+  const notice = useRef<HTMLOutputElement>(null);
+  useEffect(() => {
+    if (staleNotice) notice.current?.focus();
+  }, [staleNotice]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,17 +55,22 @@ function InvitationEditor({
   }
 
   return (
-    <form className="max-w-2xl space-y-6" noValidate onSubmit={handleSubmit}>
+    <form ref={form} className="max-w-2xl space-y-6" noValidate onSubmit={handleSubmit}>
       <InvitationFields state={state} dispatch={dispatch} error={mutation.error} />
 
       {staleNotice ? (
-        <output className="block rounded-md border border-border bg-muted p-3 text-sm text-foreground">
+        <output
+          ref={notice}
+          tabIndex={-1}
+          className="block rounded-md border border-border bg-muted p-3 text-sm text-foreground"
+        >
           Приглашение изменилось, пока вы редактировали. Мы показали актуальные значения — проверьте
           их и сохраните ещё раз.
         </output>
       ) : mutation.isError ? (
         <p
           role="alert"
+          tabIndex={-1}
           className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"
         >
           {invitationErrorMessage(mutation.error)}
@@ -97,7 +107,9 @@ export function EditInvitationPage() {
         >
           ← К приглашению
         </Link>
-        <h1 className="text-3xl font-semibold">Редактирование приглашения</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold">
+          Редактирование приглашения
+        </h1>
       </div>
       {query.isPending ? (
         <output className="block text-muted-foreground">Загрузка приглашения…</output>

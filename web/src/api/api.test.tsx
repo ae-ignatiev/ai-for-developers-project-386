@@ -396,7 +396,45 @@ async function seedCache(client: ReturnType<typeof createQueryClient>) {
   });
 }
 
-describe("edit and revoke cache maintenance (FE-005)", () => {
+describe("Invitation cache maintenance (FE-005)", () => {
+  it("refreshes the Owner list and invalidates the new detail on create", async () => {
+    let created = false;
+    server.use(
+      http.get("/api/owner/invitations", () =>
+        HttpResponse.json({
+          invitations: created ? [ownerInvitation({ name: "Новая встреча" })] : [],
+        }),
+      ),
+      http.get("/api/owner/invitations/id-1", () => HttpResponse.json(ownerInvitation())),
+      http.post("/api/owner/invitations", () => {
+        created = true;
+        return HttpResponse.json(ownerInvitation({ name: "Новая встреча" }), { status: 201 });
+      }),
+    );
+    function CreateProbe() {
+      const list = useInvitations();
+      const create = useCreateInvitation();
+      return (
+        <>
+          <p>{list.data?.invitations[0]?.name ?? (list.isSuccess ? "Список пуст" : "Загрузка")}</p>
+          <button type="button" onClick={() => create.mutate(invitationInput())}>
+            Создать
+          </button>
+        </>
+      );
+    }
+    const client = createQueryClient({ retryDelay: 0 });
+    await client.prefetchQuery({
+      queryKey: queryKeys.invitation("id-1"),
+      queryFn: () => api.getInvitation("id-1"),
+    });
+    renderWithClient(client, <CreateProbe />);
+    expect(await screen.findByText("Список пуст")).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Создать" }));
+    expect(await screen.findByText("Новая встреча")).toBeVisible();
+    expect(client.getQueryState(queryKeys.invitation("id-1"))?.isInvalidated).toBe(true);
+  });
+
   it("invalidates owner list, owner detail, and public metadata and availability on edit", async () => {
     const client = createQueryClient({ retryDelay: 0 });
     await seedCache(client);

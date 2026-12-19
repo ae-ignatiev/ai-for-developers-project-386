@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { components } from "../src/api.generated";
 import { invitationInput } from "../src/test/fixtures";
+import { test } from "./fixtures";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type OwnerInvitation = components["schemas"]["OwnerInvitation"];
@@ -18,7 +19,7 @@ function dayName(date: string) {
 test("the Owner opens a real offline Meeting from the dashboard mini-calendar", async ({
   page,
   request,
-}, testInfo) => {
+}) => {
   const dashboardResponse = await request.get("/api/owner/dashboard");
   expect(dashboardResponse.ok()).toBe(true);
   const dashboard: Dashboard = await dashboardResponse.json();
@@ -41,8 +42,7 @@ test("the Owner opens a real offline Meeting from the dashboard mini-calendar", 
   });
   expect(availabilityResponse.ok()).toBe(true);
   const availability: PublicAvailability = await availabilityResponse.json();
-  // Reserve disjoint real slots across projects and existing booking specs.
-  const time = testInfo.project.name === "desktop-chromium" ? "16:30" : "17:15";
+  const time = "16:30";
   const start = availability.starts.find((instant) => instant.slice(11, 16) === time);
   if (!start) throw new Error(`Missing expected free start: ${date} ${time}`);
   const comment = "Буду у входа";
@@ -51,7 +51,7 @@ test("the Owner opens a real offline Meeting from the dashboard mini-calendar", 
     start,
     durationMinutes: 30,
     format: "offline",
-    title: `Встреча календаря: ${testInfo.project.name}`,
+    title: "Встреча календаря",
     wisherName: "Елена",
     location: "Зал 4",
     comment,

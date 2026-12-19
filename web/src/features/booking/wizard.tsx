@@ -287,10 +287,12 @@ function StartStage({
   availability,
   value,
   onChange,
+  onRetry,
 }: {
   availability: ReturnType<typeof useAvailability>;
   value: string | undefined;
   onChange: (start: string) => void;
+  onRetry: () => void;
 }) {
   if (availability.isPending || availability.isFetching) {
     return <output className="block text-muted-foreground">Загружаем свободное время…</output>;
@@ -299,12 +301,7 @@ function StartStage({
     return (
       <div role="alert" className="space-y-3 rounded-xl border border-destructive/30 p-4">
         <p className="text-destructive">Не удалось загрузить свободное время.</p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void availability.refetch()}
-        >
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           Повторить
         </Button>
       </div>
@@ -374,12 +371,19 @@ export function BookingWizard({
   const availability = useAvailability(token, state.date, state.durationMinutes);
   const booking = useCreateMeeting(token);
   const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
   const formID = useId();
   const inFlight = useRef(false);
   useEffect(() => heading.current?.focus(), [state.stage]);
 
   const error = booking.error instanceof ApiError ? booking.error.payload.error.code : undefined;
   const conflict = error === "slot_unavailable" && state.stage === "start";
+  const validationFailed = booking.error instanceof ApiError && booking.error.status === 422;
+  useEffect(() => {
+    if (state.stage === "details" && booking.isError && !validationFailed) {
+      alert.current?.focus();
+    }
+  }, [state.stage, booking.isError, validationFailed]);
 
   if (
     state.stage === "start" &&
@@ -431,7 +435,7 @@ export function BookingWizard({
 
   if (error === "invitation_stale") {
     return (
-      <div className="space-y-3">
+      <div ref={alert} tabIndex={-1} className="space-y-3">
         <p role="alert">Условия приглашения изменились. Нужно выбрать параметры заново.</p>
         <Button type="button" disabled={refreshingInvitation} onClick={onInvitationStale}>
           {refreshingInvitation ? "Обновляем приглашение…" : "Обновить приглашение"}
@@ -475,7 +479,12 @@ export function BookingWizard({
         </div>
 
         {conflict || uncertain || (state.stage === "details" && booking.isError) ? (
-          <div role="alert" className="space-y-2 rounded-xl border border-destructive/30 p-4">
+          <div
+            ref={alert}
+            role="alert"
+            tabIndex={-1}
+            className="space-y-2 rounded-xl border border-destructive/30 p-4"
+          >
             {conflict ? <p>Старт уже недоступен. Выберите другое свободное время.</p> : null}
             {uncertain ? (
               <p>
@@ -485,7 +494,7 @@ export function BookingWizard({
             ) : null}
             {state.stage === "details" && booking.isError && !uncertain ? (
               <p>
-                {booking.error instanceof ApiError && booking.error.status === 422
+                {validationFailed
                   ? "Проверьте данные в полях формы."
                   : "Не удалось записаться. Попробуйте ещё раз."}
               </p>
@@ -511,6 +520,10 @@ export function BookingWizard({
           <StartStage
             availability={availability}
             value={state.start}
+            onRetry={() => {
+              heading.current?.focus();
+              void availability.refetch();
+            }}
             onChange={(start) => {
               booking.reset();
               dispatch({ type: "selectStart", start });

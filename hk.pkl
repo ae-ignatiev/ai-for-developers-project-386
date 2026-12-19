@@ -69,7 +69,7 @@ local all = (fast) {
         check = "npm test"
     }
     ["browser-tests"] {
-        // The Playwright server rebuilds the embedded SPA; wait until every
+        // Playwright rebuilds the embedded SPA; wait until every
         // Go step that reads the embedded files has finished.
         depends = List("frontend-build", "go", "go-vulnerabilities")
         check = "npm run test:e2e"

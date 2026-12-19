@@ -33,13 +33,15 @@ function deferredStarts() {
   return { promise, resolve };
 }
 
-function openWizard() {
-  const client = createQueryClient({ retryDelay: 0 });
+function openWizard(
+  client = createQueryClient({ retryDelay: 0 }),
+  invitation = publicInvitation(),
+) {
   const view = render(
     <QueryClientProvider client={client}>
       <BookingWizard
         token="secret-token"
-        invitation={publicInvitation()}
+        invitation={invitation}
         onExit={() => {}}
         onBooked={() => {}}
         onInvitationStale={() => {}}
@@ -107,6 +109,32 @@ it("aborts obsolete availability and renders only the current token, date and du
   unmount();
   expect(requests[2].signal.aborted).toBe(true);
   lateThird.resolve([]);
+});
+
+it("refetches cached availability on remount and handles an offered duration with no starts", async () => {
+  const client = createQueryClient({ retryDelay: 0 });
+  const invitation = publicInvitation({ durationsMinutes: [600] });
+  let requests = 0;
+  server.use(
+    http.get(endpoint, ({ request }) => {
+      requests++;
+      const params = new URL(request.url).searchParams;
+      expect(params.get("durationMinutes")).toBe("600");
+      expect(params.get("date")).toBe(firstDate);
+      return HttpResponse.json({ revision: 1, durationMinutes: 600, date: firstDate, starts: [] });
+    }),
+  );
+  for (const expected of [1, 2]) {
+    const { click, unmount } = openWizard(client, invitation);
+    await click("600 минут");
+    await click("Продолжить");
+    await click(/21 декабря/);
+    await click("Продолжить");
+    expect(await screen.findByText("На этот день нет свободного времени")).toBeVisible();
+    expect(requests).toBe(expected);
+    expect(screen.getByRole("button", { name: "Продолжить" })).toBeDisabled();
+    unmount();
+  }
 });
 
 it("refetches on focus and prevents continuing with a start that is no longer free", async () => {

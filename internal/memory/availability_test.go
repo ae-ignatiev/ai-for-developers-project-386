@@ -2,6 +2,7 @@ package memory_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,6 +171,24 @@ func TestGetPublicAvailabilityEmptyDayIsNonNil(t *testing.T) {
 	}
 	if outside.Starts == nil || len(outside.Starts) != 0 {
 		t.Fatalf("outside-window starts = %#v, want non-nil empty", outside.Starts)
+	}
+}
+
+func TestEmptyWorkingWeekDisablesAvailability(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Parse(strings.NewReader(`{"workingHours":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)
+	storage := memory.New(cfg, memory.WithClock(&fakeClock{times: []time.Time{now}}))
+	invitation, err := storage.CreateInvitation(fixedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	availability, err := storage.GetPublicAvailability(invitation.Token, "2026-12-15", 30)
+	if err != nil || availability.Starts == nil || len(availability.Starts) != 0 {
+		t.Fatalf("empty working week yielded %+v, %v", availability, err)
 	}
 }
 

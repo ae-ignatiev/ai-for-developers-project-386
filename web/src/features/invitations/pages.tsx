@@ -22,7 +22,7 @@ import { BookingWizard } from "../booking/wizard";
 import { BookingConfirmation } from "../booking/confirmation";
 import { MeetingList } from "../owner-schedule/meeting-list";
 import { CopyInvitationLink } from "./copy-link";
-import { InvitationFields } from "./fields";
+import { InvitationFields, useInvitationErrorFocus } from "./fields";
 import { initialInvitationFormState, invitationFormReducer, toCreateInvitationInput } from "./form";
 import { invitationErrorMessage } from "./validation";
 
@@ -61,7 +61,15 @@ function RetryState({ message, onRetry }: { message: string; onRetry: () => void
   return (
     <div role="alert" className="space-y-3 rounded-xl border border-destructive/30 p-4">
       <p className="text-destructive">{message}</p>
-      <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={(event) => {
+          event.currentTarget.closest("main")?.querySelector("h1")?.focus();
+          onRetry();
+        }}
+      >
         Повторить
       </Button>
     </div>
@@ -73,7 +81,9 @@ export function InvitationsPage() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-3xl font-semibold">Приглашения</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold">
+          Приглашения
+        </h1>
         <Button asChild>
           <Link to="/owner/invitations/new">Создать приглашение</Link>
         </Button>
@@ -134,7 +144,9 @@ export function InvitationDetailPage() {
         >
           ← К приглашениям
         </Link>
-        <h1 className="text-3xl font-semibold">Приглашение</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold">
+          Приглашение
+        </h1>
       </div>
       {query.isPending ? (
         <LoadingState>Загрузка приглашения…</LoadingState>
@@ -180,10 +192,21 @@ function InvitationHistory({ invitationId }: { invitationId: string }) {
 }
 
 function InvitationDetails({ invitation }: { invitation: OwnerInvitation }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStatus = useRef(invitation.status);
+  useEffect(() => {
+    if (previousStatus.current === "active" && invitation.status === "revoked") {
+      heading.current?.focus();
+    }
+    previousStatus.current = invitation.status;
+  }, [invitation.status]);
+
   return (
     <article className="space-y-6 rounded-xl border border-border bg-card p-4 sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">{invitation.name}</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
+          {invitation.name}
+        </h2>
         <StatusBadge status={invitation.status} />
       </header>
       {invitation.description ? (
@@ -220,9 +243,9 @@ function InvitationDetails({ invitation }: { invitation: OwnerInvitation }) {
           <CopyInvitationLink publicPath={invitation.publicPath} />
         </section>
       ) : (
-        <p className="text-muted-foreground">
+        <output className="block text-muted-foreground">
           Приглашение отозвано: желающие не могут открыть его по ссылке.
-        </p>
+        </output>
       )}
       {invitation.status === "active" ? (
         <section className="space-y-3" aria-label="Действия с приглашением">
@@ -242,10 +265,22 @@ function InvitationDetails({ invitation }: { invitation: OwnerInvitation }) {
 function RevokeInvitationControl({ invitationId, name }: { invitationId: string; name: string }) {
   const [confirming, setConfirming] = useState(false);
   const mutation = useRevokeInvitation();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const error = useRef<HTMLParagraphElement>(null);
+  const wasConfirming = useRef(false);
+  useEffect(() => {
+    if (confirming) cancel.current?.focus();
+    else if (wasConfirming.current) trigger.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
+  useEffect(() => {
+    if (mutation.isError) error.current?.focus();
+  }, [mutation.isError]);
 
   if (!confirming) {
     return (
-      <Button type="button" variant="outline" onClick={() => setConfirming(true)}>
+      <Button ref={trigger} type="button" variant="outline" onClick={() => setConfirming(true)}>
         Отозвать приглашение
       </Button>
     );
@@ -261,7 +296,7 @@ function RevokeInvitationControl({ invitationId, name }: { invitationId: string;
         Отозвать приглашение «{name}»? Желающие перестанут открывать ссылку, действие необратимо.
       </p>
       {mutation.isError ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p ref={error} role="alert" tabIndex={-1} className="text-sm text-destructive">
           {invitationErrorMessage(mutation.error)}
         </p>
       ) : null}
@@ -275,6 +310,7 @@ function RevokeInvitationControl({ invitationId, name }: { invitationId: string;
           {mutation.isPending ? "Отзываем…" : "Да, отозвать"}
         </Button>
         <Button
+          ref={cancel}
           type="button"
           variant="outline"
           disabled={mutation.isPending}
@@ -290,6 +326,7 @@ function RevokeInvitationControl({ invitationId, name }: { invitationId: string;
 export function CreateInvitationPage() {
   const [state, dispatch] = useReducer(invitationFormReducer, initialInvitationFormState);
   const mutation = useCreateInvitation();
+  const form = useInvitationErrorFocus(mutation.error);
   const navigate = useNavigate();
   const uncertain = mutation.isError && isUncertainMutationError(mutation.error);
 
@@ -314,14 +351,17 @@ export function CreateInvitationPage() {
         >
           ← К приглашениям
         </Link>
-        <h1 className="text-3xl font-semibold">Новое приглашение</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold">
+          Новое приглашение
+        </h1>
       </div>
-      <form className="max-w-2xl space-y-6" noValidate onSubmit={handleSubmit}>
+      <form ref={form} className="max-w-2xl space-y-6" noValidate onSubmit={handleSubmit}>
         <InvitationFields state={state} dispatch={dispatch} error={mutation.error} />
 
         {mutation.isError ? (
           <div
             role="alert"
+            tabIndex={-1}
             className="space-y-2 rounded-md border border-destructive/30 p-3 text-sm text-destructive"
           >
             {uncertain ? (
@@ -390,7 +430,9 @@ function PublicInvitationFlow({ token }: { token: string }) {
     >
       <div className="space-y-2">
         <p className="text-sm font-medium text-muted-foreground">Регистратура</p>
-        <h1 className="text-3xl font-semibold">Запись на встречу</h1>
+        <h1 tabIndex={-1} className="text-3xl font-semibold">
+          Запись на встречу
+        </h1>
       </div>
       {confirmation ? (
         <BookingConfirmation {...confirmation} />

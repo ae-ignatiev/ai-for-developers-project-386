@@ -8,9 +8,9 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -582,14 +582,23 @@ func TestInvitationMethodsHeadAndPaths(t *testing.T) {
 // assertOpenAPIResponse validates a response against the generated contract.
 func assertOpenAPIResponse(t *testing.T, method, path string, status int, contentType string, body []byte) {
 	t.Helper()
-	data, err := os.ReadFile("../../api/openapi.json")
-	if err != nil {
-		t.Fatal(err)
+	contract := loadOpenAPI(t)
+	responseSpec := openAPIResponse(t, contract, method, path, status)
+	mediaType := strings.TrimSpace(strings.Split(contentType, ";")[0])
+	content := responseSpec["content"].(map[string]any)
+	media, ok := content[mediaType].(map[string]any)
+	if !ok {
+		t.Fatalf("media type %q is not declared for %s %s %d", contentType, method, path, status)
 	}
-	var contract map[string]any
-	if err := json.Unmarshal(data, &contract); err != nil {
-		t.Fatal(err)
+	var value any
+	if err := json.Unmarshal(body, &value); err != nil {
+		t.Fatalf("response body is not JSON: %v (%s)", err, body)
 	}
+	validateSchema(t, contract, media["schema"].(map[string]any), value, "$")
+}
+
+func openAPIResponse(t *testing.T, contract map[string]any, method, path string, status int) map[string]any {
+	t.Helper()
 	paths := contract["paths"].(map[string]any)
 	pathItem, ok := paths[path].(map[string]any)
 	if !ok {
@@ -600,24 +609,11 @@ func assertOpenAPIResponse(t *testing.T, method, path string, status int, conten
 		t.Fatalf("operation %s %s is not declared in OpenAPI", method, path)
 	}
 	responses := operation["responses"].(map[string]any)
-	responseSpec, ok := responses[string(rune('0'+status/100))+string(rune('0'+(status/10)%10))+string(rune('0'+status%10))].(map[string]any)
+	responseSpec, ok := responses[strconv.Itoa(status)].(map[string]any)
 	if !ok {
 		t.Fatalf("status %d is not declared for %s %s", status, method, path)
 	}
-	mediaType := strings.TrimSpace(strings.Split(contentType, ";")[0])
-	content := responseSpec["content"].(map[string]any)
-	media, ok := content[mediaType].(map[string]any)
-	if !ok {
-		t.Fatalf("media type %q is not declared for %s %s %d", contentType, method, path, status)
-	}
-	if len(body) == 0 {
-		return
-	}
-	var value any
-	if err := json.Unmarshal(body, &value); err != nil {
-		t.Fatalf("response body is not JSON: %v (%s)", err, body)
-	}
-	validateSchema(t, contract, media["schema"].(map[string]any), value, "$")
+	return responseSpec
 }
 
 func validateSchema(t *testing.T, contract map[string]any, schema map[string]any, value any, path string) {
@@ -681,7 +677,7 @@ func validateSchema(t *testing.T, contract map[string]any, schema map[string]any
 		}
 		if itemSchema, ok := schema["items"].(map[string]any); ok {
 			for index, item := range items {
-				validateSchema(t, contract, itemSchema, item, path+"["+string(rune('0'+index%10))+"]")
+				validateSchema(t, contract, itemSchema, item, path+"["+strconv.Itoa(index)+"]")
 			}
 		}
 	case "string":
