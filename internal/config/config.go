@@ -207,6 +207,22 @@ func isWeekday(day string) bool {
 	return false
 }
 
+// Minutes parses a config wall-clock value ("HH:MM", or "24:00" as the end of
+// a day) into minutes from midnight. 24:00 yields 1440.
+func Minutes(value string) (int, bool) {
+	return minutes(value, true)
+}
+
+// Weekday maps a config weekday name ("monday" .. "sunday") to time.Weekday.
+func Weekday(name string) (time.Weekday, bool) {
+	for index, day := range weekdays {
+		if name == day {
+			return time.Weekday((index + 1) % 7), true
+		}
+	}
+	return 0, false
+}
+
 func checkInterval(interval Interval, grid int) (int, int, bool) {
 	start, okStart := minutes(interval.Start, false)
 	end, okEnd := minutes(interval.End, true)

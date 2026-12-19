@@ -319,6 +319,9 @@ func (failingStore) RevokeInvitation(string) (domain.Invitation, error) {
 func (failingStore) GetPublicInvitation(string) (domain.PublicInvitation, error) {
 	return domain.PublicInvitation{}, store.ErrInternal
 }
+func (failingStore) GetPublicAvailability(string, string, int) (domain.PublicAvailability, error) {
+	return domain.PublicAvailability{}, store.ErrInternal
+}
 
 func TestInternalErrorResponses(t *testing.T) {
 	t.Parallel()
@@ -331,6 +334,7 @@ func TestInternalErrorResponses(t *testing.T) {
 		{http.MethodGet, "/api/owner/invitations", "", "", "/api/owner/invitations", "get"},
 		{http.MethodGet, "/api/owner/invitations/id-1", "", "", "/api/owner/invitations/{invitationId}", "get"},
 		{http.MethodGet, "/api/public/invitations/token-1", "", "", "/api/public/invitations/{token}", "get"},
+		{http.MethodGet, "/api/public/invitations/token-1/availability?date=2026-12-22&durationMinutes=60", "", "", "/api/public/invitations/{token}/availability", "get"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" "+tt.openAPIPath, func(t *testing.T) {

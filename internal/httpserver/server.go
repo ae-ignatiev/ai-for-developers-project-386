@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -83,9 +84,14 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		s.serveInvitationDetail(w, r, id)
 	case strings.HasPrefix(r.URL.Path, "/api/public/invitations/"):
-		token := strings.TrimPrefix(r.URL.Path, "/api/public/invitations/")
-		if token == "" || strings.Contains(token, "/") {
+		rest := strings.TrimPrefix(r.URL.Path, "/api/public/invitations/")
+		token, suffix, hasSuffix := strings.Cut(rest, "/")
+		if token == "" || (hasSuffix && suffix != "availability") {
 			notFoundAPI(w, r)
+			return
+		}
+		if hasSuffix {
+			s.servePublicAvailability(w, r, token)
 			return
 		}
 		s.servePublicInvitation(w, r, token)
@@ -241,6 +247,64 @@ func (s *server) servePublicInvitation(w http.ResponseWriter, r *http.Request, t
 	writeJSON(w, r, http.StatusOK, toPublicInvitationResponse(public), true)
 }
 
+// servePublicAvailability lists free public starts for one date and offered
+// duration. The query is strict: exactly date and durationMinutes, a canonical
+// plainDate, and a signed integer duration.
+func (s *server) servePublicAvailability(w http.ResponseWriter, r *http.Request, token string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeMethodNotAllowed(w, r, "GET, HEAD")
+		return
+	}
+	date, durationMinutes, ok := parseAvailabilityQuery(r.URL.Query())
+	if !ok {
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return
+	}
+	availability, err := s.store.GetPublicAvailability(token, date, durationMinutes)
+	if err != nil {
+		var validation *domain.ValidationError
+		switch {
+		case errors.Is(err, domain.ErrInvitationNotFound):
+			writeAPIError(w, r, http.StatusNotFound, codeInvitationNotFound, "Invitation not found")
+		case errors.Is(err, domain.ErrInvitationRevoked):
+			writeAPIError(w, r, http.StatusGone, codeInvitationRevoked, "Invitation revoked")
+		case errors.Is(err, domain.ErrInvalidDate):
+			writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		case errors.As(err, &validation):
+			fields := make([]fieldErrorResponse, 0, len(validation.Fields))
+			for _, field := range validation.Fields {
+				fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
+			}
+			writeValidationError(w, r, fields)
+		default:
+			writeInternalError(w, r)
+		}
+		return
+	}
+	writeJSON(w, r, http.StatusOK, toPublicAvailabilityResponse(availability), true)
+}
+
+func parseAvailabilityQuery(values url.Values) (string, int, bool) {
+	if len(values) != 2 {
+		return "", 0, false
+	}
+	dates, hasDate := values["date"]
+	durations, hasDuration := values["durationMinutes"]
+	if !hasDate || len(dates) != 1 || !hasDuration || len(durations) != 1 {
+		return "", 0, false
+	}
+	date := dates[0]
+	parsed, err := time.Parse("2006-01-02", date)
+	if err != nil || parsed.Format("2006-01-02") != date {
+		return "", 0, false
+	}
+	durationMinutes, err := strconv.Atoi(durations[0])
+	if err != nil {
+		return "", 0, false
+	}
+	return date, durationMinutes, true
+}
+
 type invitationListResponse struct {
 	Invitations []ownerInvitationResponse `json:"invitations"`
 }
@@ -318,6 +382,28 @@ func toPublicInvitationResponse(public domain.PublicInvitation) publicInvitation
 			EndDate:   public.BookingWindow.EndDate,
 		},
 		StartGridMinutes: public.StartGridMinutes,
+	}
+}
+
+type publicAvailabilityResponse struct {
+	Revision        int      `json:"revision"`
+	Date            string   `json:"date"`
+	DurationMinutes int      `json:"durationMinutes"`
+	Starts          []string `json:"starts"`
+}
+
+// toPublicAvailabilityResponse formats starts as RFC3339 with the Owner UTC
+// offset, so a UTC Owner renders +00:00 instead of Z.
+func toPublicAvailabilityResponse(availability domain.PublicAvailability) publicAvailabilityResponse {
+	starts := make([]string, 0, len(availability.Starts))
+	for _, start := range availability.Starts {
+		starts = append(starts, start.Format("2006-01-02T15:04:05-07:00"))
+	}
+	return publicAvailabilityResponse{
+		Revision:        availability.Revision,
+		Date:            availability.Date,
+		DurationMinutes: availability.DurationMinutes,
+		Starts:          starts,
 	}
 }
 
