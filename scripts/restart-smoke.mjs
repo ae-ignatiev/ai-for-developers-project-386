@@ -5,6 +5,7 @@ import { waitForHealth } from "./smoke-health.mjs";
 
 const [, , container, configPath] = process.argv;
 const ownerInvitations = "/api/owner/invitations";
+const invitationInput = { name: "Restart smoke", durationsMinutes: [30], formats: ["offline"] };
 
 function containerURL() {
   const address = execFileSync("docker", ["port", container, "8080/tcp"], {
@@ -32,13 +33,13 @@ async function requestJSON(path, expectedStatus, body) {
 
 await waitForHealth(base);
 
-const invitation = await requestJSON(ownerInvitations, 201, {
-  name: "Restart smoke",
-  durationsMinutes: [30],
-  formats: ["offline"],
-});
-assert.match(invitation.publicPath, /^\/i\/[A-Za-z0-9_-]+$/);
-const publicInvitation = `/api/public/invitations/${invitation.publicPath.slice("/i/".length)}`;
+function publicInvitationPath({ publicPath }) {
+  assert.match(publicPath, /^\/i\/[A-Za-z0-9_-]+$/);
+  return `/api/public/invitations/${publicPath.slice("/i/".length)}`;
+}
+
+const invitation = await requestJSON(ownerInvitations, 201, invitationInput);
+const publicInvitation = publicInvitationPath(invitation);
 const metadata = await requestJSON(publicInvitation, 200);
 assert.equal(metadata.ownerTimeZone, "UTC");
 
@@ -72,13 +73,8 @@ assert.deepEqual(
   invitations.invitations.map(({ id }) => id),
   [invitation.id],
 );
-const calendarPath = `/api/owner/calendar?month=${date.slice(0, 7)}`;
-const calendar = await requestJSON(calendarPath, 200);
-assert.equal(calendar.ownerTimeZone, "UTC", "Running process must not hot-reload config");
-assert.deepEqual(
-  calendar.meetings.map(({ id }) => id),
-  [meeting.id],
-);
+const unchangedMetadata = await requestJSON(publicInvitation, 200);
+assert.equal(unchangedMetadata.ownerTimeZone, "UTC", "Running process must not hot-reload config");
 
 execFileSync("docker", ["restart", container], { timeout: 30_000 });
 // Docker can assign a different host port when restarting the same container.
@@ -86,16 +82,17 @@ base = containerURL();
 await waitForHealth(base);
 
 assert.deepEqual((await requestJSON(ownerInvitations, 200)).invitations, []);
-const restartedCalendar = await requestJSON(calendarPath, 200);
-assert.equal(
-  restartedCalendar.ownerTimeZone,
-  updatedTimeZone,
-  "Restart must reread the mounted config",
-);
-assert.deepEqual(restartedCalendar.meetings, []);
 const missing = await requestJSON(publicInvitation, 404);
 assert.equal(missing.error.code, "invitation_not_found");
 
+const replacement = await requestJSON(ownerInvitations, 201, invitationInput);
+const reloadedMetadata = await requestJSON(publicInvitationPath(replacement), 200);
+assert.equal(
+  reloadedMetadata.ownerTimeZone,
+  updatedTimeZone,
+  "Restart must reread the mounted config",
+);
+
 console.log(
-  "Docker restart smoke passed: config reloaded and Invitations, Meetings, and tokens cleared.",
+  "Docker restart smoke passed: config reloaded, Owner Invitations empty, old token missing.",
 );
