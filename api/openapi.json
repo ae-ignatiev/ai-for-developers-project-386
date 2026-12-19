@@ -819,7 +819,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OfflineMeetingConfirmation"
+                  "$ref": "#/components/schemas/MeetingConfirmation"
                 }
               }
             }
@@ -913,7 +913,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OfflineMeetingCreateInput"
+                "$ref": "#/components/schemas/MeetingCreateInput"
               }
             }
           },
@@ -1292,6 +1292,65 @@
         ],
         "description": "Lifecycle state of an Invitation."
       },
+      "MeetingConfirmation": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OfflineMeetingConfirmation"
+          },
+          {
+            "$ref": "#/components/schemas/OnlineMeetingConfirmation"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "offline": "#/components/schemas/OfflineMeetingConfirmation",
+            "online": "#/components/schemas/OnlineMeetingConfirmation"
+          }
+        },
+        "description": "Direct one-time confirmation with the snapshot for the selected Meeting format.",
+        "example": {
+          "id": "AAAAAAAAAAAAAAAAAAAAAA",
+          "start": "2026-12-22T09:00:00+03:00",
+          "end": "2026-12-22T09:30:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "online",
+          "ownerPhone": "+79991234567",
+          "wisherPhone": "+79990000001",
+          "phoneInstruction": "wisher_calls_owner"
+        }
+      },
+      "MeetingCreateInput": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OfflineMeetingCreateInput"
+          },
+          {
+            "$ref": "#/components/schemas/OnlineMeetingCreateInput"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "offline": "#/components/schemas/OfflineMeetingCreateInput",
+            "online": "#/components/schemas/OnlineMeetingCreateInput"
+          }
+        },
+        "description": "Booking details for exactly one Meeting format.",
+        "example": {
+          "expectedRevision": 1,
+          "start": "2026-12-22T09:00:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "online",
+          "wisherPhone": "+79990000001"
+        }
+      },
       "OfflineMeetingConfirmation": {
         "type": "object",
         "required": [
@@ -1356,6 +1415,9 @@
             "description": "Saved snapshot of the final location.",
             "example": "Кафе"
           }
+        },
+        "additionalProperties": {
+          "not": {}
         },
         "description": "One-time confirmation of an offline Meeting. The id is not a public retrieval key.",
         "example": {
@@ -1428,6 +1490,9 @@
             "example": "Кафе"
           }
         },
+        "additionalProperties": {
+          "not": {}
+        },
         "description": "Fields a Wisher supplies to book an offline Meeting.",
         "example": {
           "expectedRevision": 1,
@@ -1437,6 +1502,178 @@
           "wisherName": "Анна",
           "format": "offline",
           "location": "Кафе"
+        }
+      },
+      "OnlineMeetingConfirmation": {
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "ownerPhone",
+          "wisherPhone",
+          "phoneInstruction"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque Meeting identifier.",
+            "example": "AAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Booked start in the Owner time zone.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End computed by the server, in the Owner time zone.",
+            "example": "2026-12-22T09:30:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Booked duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Saved Meeting title.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Saved Wisher name.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Saved optional comment.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "online"
+            ],
+            "description": "One phone Meeting.",
+            "example": "online"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "description": "Saved snapshot of the canonical E.164 Owner phone.",
+            "example": "+79991234567"
+          },
+          "wisherPhone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "description": "Saved snapshot of the canonical E.164 Wisher phone.",
+            "example": "+79990000001"
+          },
+          "phoneInstruction": {
+            "type": "string",
+            "enum": [
+              "wisher_calls_owner"
+            ],
+            "description": "The Wisher calls the Owner at the booked time. Neither the Owner nor the service initiates the call.",
+            "example": "wisher_calls_owner"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        },
+        "description": "One-time confirmation of a phone Meeting. The id is not a public retrieval key.",
+        "example": {
+          "id": "AAAAAAAAAAAAAAAAAAAAAA",
+          "start": "2026-12-22T09:00:00+03:00",
+          "end": "2026-12-22T09:30:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "online",
+          "ownerPhone": "+79991234567",
+          "wisherPhone": "+79990000001",
+          "phoneInstruction": "wisher_calls_owner"
+        }
+      },
+      "OnlineMeetingCreateInput": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "start",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "wisherPhone"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Invitation revision used to select the booking parameters.",
+            "example": 1
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Selected instant with an explicit RFC 3339 offset.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Selected fixed duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Required single-line Meeting title of up to 100 Unicode code points.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Required single-line Wisher name of up to 100 Unicode code points.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Optional multiline comment of up to 1000 Unicode code points.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "online"
+            ],
+            "description": "One phone Meeting.",
+            "example": "online"
+          },
+          "wisherPhone": {
+            "type": "string",
+            "description": "Canonical E.164 Wisher phone after trimming outer whitespace, used as a backup contact.",
+            "example": "+79990000001"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        },
+        "description": "Fields a Wisher supplies to book a phone Meeting.",
+        "example": {
+          "expectedRevision": 1,
+          "start": "2026-12-22T09:00:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "online",
+          "wisherPhone": "+79990000001"
         }
       },
       "OwnerInvitation": {
@@ -1564,6 +1801,37 @@
       },
       "OwnerMeeting": {
         "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OwnerOfflineMeeting"
+          },
+          {
+            "$ref": "#/components/schemas/OwnerOnlineMeeting"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "format",
+          "mapping": {
+            "offline": "#/components/schemas/OwnerOfflineMeeting",
+            "online": "#/components/schemas/OwnerOnlineMeeting"
+          }
+        },
+        "description": "The Owner's Meeting snapshot for the booked format.",
+        "example": {
+          "id": "AAAAAAAAAAAAAAAAAAAAAA",
+          "invitationId": "BBBBBBBBBBBBBBBBBBBBBB",
+          "start": "2026-12-22T09:00:00+03:00",
+          "end": "2026-12-22T09:30:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "online",
+          "ownerPhone": "+79991234567",
+          "wisherPhone": "+79990000001"
+        }
+      },
+      "OwnerOfflineMeeting": {
+        "type": "object",
         "required": [
           "id",
           "start",
@@ -1633,7 +1901,94 @@
             "example": "BBBBBBBBBBBBBBBBBBBBBB"
           }
         },
+        "additionalProperties": {
+          "not": {}
+        },
         "description": "An offline Meeting snapshot visible to the Owner."
+      },
+      "OwnerOnlineMeeting": {
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "ownerPhone",
+          "wisherPhone",
+          "invitationId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque Meeting identifier.",
+            "example": "AAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Booked start in the Owner time zone.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End computed by the server, in the Owner time zone.",
+            "example": "2026-12-22T09:30:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Booked duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Saved Meeting title.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Saved Wisher name.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Saved optional comment.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "online"
+            ],
+            "description": "One phone Meeting.",
+            "example": "online"
+          },
+          "ownerPhone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "description": "Saved snapshot of the canonical E.164 Owner phone.",
+            "example": "+79991234567"
+          },
+          "wisherPhone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "description": "Saved snapshot of the canonical E.164 Wisher phone.",
+            "example": "+79990000001"
+          },
+          "invitationId": {
+            "type": "string",
+            "description": "Opaque identifier of the Invitation used to book this Meeting.",
+            "example": "BBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        },
+        "description": "A phone Meeting snapshot visible to the Owner."
       },
       "PublicAvailability": {
         "type": "object",

@@ -16,8 +16,11 @@ type ownerScheduleResponse struct {
 }
 
 type ownerMeetingResponse struct {
-	offlineMeetingConfirmation
+	meetingConfirmation
 	InvitationID string `json:"invitationId"`
+	Location     string `json:"location,omitempty"`
+	OwnerPhone   string `json:"ownerPhone,omitempty"`
+	WisherPhone  string `json:"wisherPhone,omitempty"`
 }
 
 func (s *server) serveDashboard(w http.ResponseWriter, r *http.Request) {
@@ -65,12 +68,11 @@ func writeOwnerSchedule(w http.ResponseWriter, r *http.Request, schedule domain.
 	meetings := make([]ownerMeetingResponse, 0, len(schedule.Meetings))
 	for _, meeting := range schedule.Meetings {
 		meetings = append(meetings, ownerMeetingResponse{
-			InvitationID: meeting.InvitationID,
-			offlineMeetingConfirmation: offlineMeetingConfirmation{
-				ID: meeting.ID, Title: meeting.Title, WisherName: meeting.WisherName, Comment: meeting.Comment,
-				Start: meeting.Start, End: meeting.End, DurationMinutes: meeting.DurationMinutes,
-				Format: meeting.Format, Location: meeting.Location,
-			},
+			meetingConfirmation: newMeetingConfirmation(meeting),
+			InvitationID:        meeting.InvitationID,
+			Location:            meeting.Location,
+			OwnerPhone:          meeting.OwnerPhone,
+			WisherPhone:         meeting.WisherPhone,
 		})
 	}
 	writeJSON(w, r, http.StatusOK, ownerScheduleResponse{

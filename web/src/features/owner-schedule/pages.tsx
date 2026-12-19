@@ -39,7 +39,14 @@ function MeetingList({
             <span>{meeting.wisherName}</span>
             <span>{meeting.format === "offline" ? "Офлайн" : "Онлайн"}</span>
           </div>
-          <p>{meeting.location}</p>
+          {meeting.format === "offline" ? (
+            <p>{meeting.location}</p>
+          ) : (
+            <div className="text-sm">
+              <p>Телефон владельца: {meeting.ownerPhone}</p>
+              <p>Телефон желающего: {meeting.wisherPhone}</p>
+            </div>
+          )}
           {meeting.comment && <p className="whitespace-pre-wrap">{meeting.comment}</p>}
         </li>
       ))}

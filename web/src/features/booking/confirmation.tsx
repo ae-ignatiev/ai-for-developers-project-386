@@ -14,6 +14,7 @@ export function BookingConfirmation({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  const online = meeting.format === "online";
   const rows = [
     { label: "Название встречи", value: meeting.title },
     { label: "Ваше имя", value: meeting.wisherName },
@@ -21,8 +22,13 @@ export function BookingConfirmation({
     { label: "Окончание", value: instantLabel(meeting.end) },
     { label: "Длительность", value: `${meeting.durationMinutes} мин` },
     { label: "Часовой пояс", value: ownerTimeZone },
-    { label: "Формат", value: "Офлайн" },
-    { label: "Место встречи", value: meeting.location },
+    { label: "Формат", value: online ? "Онлайн — телефонный звонок" : "Офлайн" },
+    ...(online
+      ? [
+          { label: "Телефон владельца", value: meeting.ownerPhone },
+          { label: "Ваш телефон (запасной контакт)", value: meeting.wisherPhone },
+        ]
+      : [{ label: "Место встречи", value: meeting.location }]),
     { label: "Комментарий", value: meeting.comment },
   ];
   return (
@@ -31,6 +37,12 @@ export function BookingConfirmation({
         Встреча назначена
       </h2>
       <p>Сохраните детали встречи: после ухода или обновления страницы подтверждение исчезнет.</p>
+      {online ? (
+        <p className="rounded-lg border border-border bg-background p-3">
+          <strong>Вы сами звоните владельцу в назначенное время.</strong> Владелец и сервис не
+          звонят вам.
+        </p>
+      ) : null}
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {rows.map(({ label, value }) =>
           value ? (

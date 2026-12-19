@@ -110,7 +110,7 @@ function renderWithClient(client: ReturnType<typeof createQueryClient>, ui: Reac
 it("refreshes both Owner views and all active availability after booking without reloading public metadata", async () => {
   const date = "2026-12-21";
   const start = "2026-12-21T09:00:00+03:00";
-  const meeting: MeetingConfirmation = {
+  const meeting = {
     id: "meeting",
     title: "Забронированная встреча",
     wisherName: "Анна",
@@ -119,7 +119,7 @@ it("refreshes both Owner views and all active availability after booking without
     end: "2026-12-21T09:30:00+03:00",
     durationMinutes: 30,
     location: "Кафе",
-  };
+  } satisfies MeetingConfirmation;
   const ownerMeeting: OwnerMeeting = { ...meeting, invitationId: "invitation" };
   let booked = false;
   let metadataReads = 0;

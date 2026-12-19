@@ -25,11 +25,16 @@ const early: OwnerMeeting = {
   comment: "У входа",
 };
 const late: OwnerMeeting = {
-  ...early,
   id: "late",
+  invitationId: "invitation",
   title: "Вторая встреча",
   start: "2027-01-01T09:00:00+03:00",
   end: "2027-01-01T09:30:00+03:00",
+  durationMinutes: 30,
+  format: "online",
+  wisherName: "Елена",
+  ownerPhone: "+79991234567",
+  wisherPhone: "+79990000001",
 };
 const dashboard: Dashboard = {
   ownerTimeZone: "Europe/Moscow",
@@ -73,6 +78,9 @@ it("shows today's agenda in start order and opens the selected Owner-local day f
       .map((row) => row.textContent),
   ).toEqual([expect.stringContaining(early.title), expect.stringContaining(late.title)]);
   expect(within(today).getByText("00:30")).toBeVisible();
+  for (const text of ["Телефон владельца: +79991234567", "Телефон желающего: +79990000001"]) {
+    expect(within(today).getByText(text, { exact: true })).toBeVisible();
+  }
   await user.click(await screen.findByRole("link", { name: /1 января 2027 г., встреч: 2/ }));
   expect(screen.getByRole("heading", { name: "Календарь", level: 1 })).toHaveFocus();
   const day = await screen.findByRole("region", { name: /1 января 2027/ });
@@ -88,6 +96,14 @@ it("shows today's agenda in start order and opens the selected Owner-local day f
     "У входа",
   ]) {
     expect(within(firstMeeting).getByText(text, { exact: true })).toBeVisible();
+  }
+  const secondMeeting = within(day).getAllByRole("listitem")[1];
+  for (const text of [
+    "Онлайн",
+    "Телефон владельца: +79991234567",
+    "Телефон желающего: +79990000001",
+  ]) {
+    expect(within(secondMeeting).getByText(text, { exact: true })).toBeVisible();
   }
   await user.click(screen.getByRole("button", { name: /, 2 января 2027/ }));
   expect(

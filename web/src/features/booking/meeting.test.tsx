@@ -57,7 +57,7 @@ function freeStarts(starts: string[]) {
   });
 }
 
-async function enterOfflineDetails() {
+async function enterDetails() {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Выбрать время" }));
   await user.click(screen.getByRole("button", { name: "30 минут" }));
@@ -69,12 +69,98 @@ async function enterOfflineDetails() {
   await user.type(screen.getByRole("textbox", { name: "Название встречи" }), "Обсуждение");
   await user.type(screen.getByRole("textbox", { name: "Ваше имя" }), "Анна");
   await user.type(screen.getByRole("textbox", { name: "Комментарий" }), "У входа");
+  return user;
+}
+
+async function enterOfflineDetails() {
+  const user = await enterDetails();
   const location = screen.getByRole("textbox", { name: "Место встречи" });
   expect(location).toHaveValue("Офис");
   await user.clear(location);
   await user.type(location, "Кафе");
   return user;
 }
+
+it("submits only the selected phone format, announces a noncanonical number and confirms both snapshots once", async () => {
+  type OnlineInput = components["schemas"]["OnlineMeetingCreateInput"];
+  type OnlineConfirmation = components["schemas"]["OnlineMeetingConfirmation"];
+  const attempts: OnlineInput[] = [];
+  server.use(
+    http.get(`${publicPath}/availability`, () => freeStarts([firstStart])),
+    http.post(`${publicPath}/meetings`, async ({ request }) => {
+      const input = (await request.json()) as OnlineInput;
+      attempts.push(input);
+      if (attempts.length === 1) {
+        return HttpResponse.json(
+          errorEnvelope("validation_failed", "Ошибка", [{ path: "/wisherPhone", code: "invalid" }]),
+          { status: 422 },
+        );
+      }
+      const confirmation: OnlineConfirmation = {
+        id: "meeting-id",
+        title: input.title,
+        wisherName: input.wisherName,
+        comment: input.comment,
+        format: "online",
+        start: input.start,
+        end: "2026-12-21T09:30:00+03:00",
+        durationMinutes: input.durationMinutes,
+        ownerPhone: "+79991234567",
+        wisherPhone: input.wisherPhone,
+        phoneInstruction: "wisher_calls_owner",
+      };
+      return HttpResponse.json(confirmation, { status: 201 });
+    }),
+  );
+  const view = openPublicPage();
+  const user = await enterDetails();
+  const offline = screen.getByRole("radio", { name: "Офлайн" });
+  const online = screen.getByRole("radio", { name: "Онлайн — телефонный звонок" });
+  await user.click(online);
+  expect(online).toBeChecked();
+  expect(offline).not.toBeChecked();
+  expect(screen.queryByRole("textbox", { name: "Место встречи" })).not.toBeInTheDocument();
+  expect(screen.getByText(/Вы сами звоните владельцу/)).toBeVisible();
+  expect(screen.getByText("+79991234567")).toBeVisible();
+  const phone = screen.getByRole("textbox", { name: "Ваш телефон" });
+  expect(phone).toHaveAccessibleDescription(/запасной контакт.*\+79990000001/);
+  await user.type(phone, "89990000001");
+  const submit = screen.getByRole("button", { name: "Записаться" });
+  await user.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Проверьте данные/);
+  expect(phone).toHaveFocus();
+  expect(phone).toHaveAccessibleDescription(/Некорректное значение/);
+  await user.clear(phone);
+  await user.type(phone, "+79990000001");
+  await user.click(submit);
+  expect(await screen.findByRole("heading", { name: "Встреча назначена" })).toHaveFocus();
+  for (const value of ["Обсуждение", "Анна", "У входа", "+79991234567", "+79990000001"]) {
+    expect(screen.getByText(value, { exact: true })).toBeVisible();
+  }
+  expect(screen.getByText(/Владелец и сервис не звонят/)).toBeVisible();
+  expect(screen.getByText(/Сохраните детали/)).toBeVisible();
+  expect(screen.queryByText("Место встречи")).not.toBeInTheDocument();
+  expect(attempts).toEqual([
+    {
+      expectedRevision: 1,
+      start: firstStart,
+      durationMinutes: 30,
+      title: "Обсуждение",
+      wisherName: "Анна",
+      comment: "У входа",
+      format: "online",
+      wisherPhone: "89990000001",
+    },
+    { ...attempts[0], wisherPhone: "+79990000001" },
+  ]);
+  expect(writeLocalStorage).not.toHaveBeenCalled();
+  expect(writeSessionStorage).not.toHaveBeenCalled();
+  view.unmount();
+  openPublicPage();
+  expect(await screen.findByRole("button", { name: "Выбрать время" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Встреча назначена" })).not.toBeInTheDocument();
+  expect(screen.queryByText("+79990000001")).not.toBeInTheDocument();
+});
 
 it("refreshes the starts on conflict, resubmits the preserved offline draft and shows a one-time confirmation", async () => {
   const attempts: MeetingInput[] = [];

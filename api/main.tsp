@@ -537,12 +537,41 @@ op createInvitation(
   | InternalError;
 
 @doc("An offline Meeting snapshot visible to the Owner.")
-model OwnerMeeting {
+model OwnerOfflineMeeting {
   ...OfflineMeetingConfirmation;
 
   @doc("Opaque identifier of the Invitation used to book this Meeting.")
   @example("BBBBBBBBBBBBBBBBBBBBBB")
   invitationId: string;
+}
+
+@doc("A phone Meeting snapshot visible to the Owner.")
+model OwnerOnlineMeeting {
+  ...Record<never>;
+  ...PhoneMeetingSnapshot;
+
+  @doc("Opaque identifier of the Invitation used to book this Meeting.")
+  @example("BBBBBBBBBBBBBBBBBBBBBB")
+  invitationId: string;
+}
+
+@doc("The Owner's Meeting snapshot for the booked format.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  invitationId: "BBBBBBBBBBBBBBBBBBBBBB",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "online",
+  ownerPhone: "+79991234567",
+  wisherPhone: "+79990000001",
+})
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "format" })
+union OwnerMeeting {
+  offline: OwnerOfflineMeeting,
+  online: OwnerOnlineMeeting,
 }
 
 @doc("Current date and Meetings in the Owner's agenda.")
@@ -856,17 +885,7 @@ op getPublicAvailability(
   | ValidationFailed
   | InternalError;
 
-@doc("Fields a Wisher supplies to book an offline Meeting.")
-@example(#{
-  expectedRevision: 1,
-  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
-  durationMinutes: 30,
-  title: "Обсуждение",
-  wisherName: "Анна",
-  format: "offline",
-  location: "Кафе",
-})
-model OfflineMeetingCreateInput {
+alias MeetingCreateFields = {
   @doc("Invitation revision used to select the booking parameters.")
   @example(1)
   expectedRevision: int32;
@@ -890,6 +909,21 @@ model OfflineMeetingCreateInput {
   @doc("Optional multiline comment of up to 1000 Unicode code points.")
   @example("Буду у входа")
   comment?: string;
+};
+
+@doc("Fields a Wisher supplies to book an offline Meeting.")
+@example(#{
+  expectedRevision: 1,
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "offline",
+  location: "Кафе",
+})
+model OfflineMeetingCreateInput {
+  ...Record<never>;
+  ...MeetingCreateFields;
 
   @doc("One in-person Meeting.")
   @example("offline")
@@ -900,18 +934,46 @@ model OfflineMeetingCreateInput {
   location: string;
 }
 
-@doc("One-time confirmation of an offline Meeting. The id is not a public retrieval key.")
+@doc("Fields a Wisher supplies to book a phone Meeting.")
 @example(#{
-  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  expectedRevision: 1,
   start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
-  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
   durationMinutes: 30,
   title: "Обсуждение",
   wisherName: "Анна",
-  format: "offline",
-  location: "Кафе",
+  format: "online",
+  wisherPhone: "+79990000001",
 })
-model OfflineMeetingConfirmation {
+model OnlineMeetingCreateInput {
+  ...Record<never>;
+  ...MeetingCreateFields;
+
+  @doc("One phone Meeting.")
+  @example("online")
+  format: "online";
+
+  @doc("Canonical E.164 Wisher phone after trimming outer whitespace, used as a backup contact.")
+  @example("+79990000001")
+  wisherPhone: string;
+}
+
+@doc("Booking details for exactly one Meeting format.")
+@example(#{
+  expectedRevision: 1,
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "online",
+  wisherPhone: "+79990000001",
+})
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "format" })
+union MeetingCreateInput {
+  offline: OfflineMeetingCreateInput,
+  online: OnlineMeetingCreateInput,
+}
+
+alias MeetingConfirmationFields = {
   @doc("Opaque Meeting identifier.")
   @example("AAAAAAAAAAAAAAAAAAAAAA")
   id: string;
@@ -939,6 +1001,22 @@ model OfflineMeetingConfirmation {
   @doc("Saved optional comment.")
   @example("Буду у входа")
   comment?: string;
+};
+
+@doc("One-time confirmation of an offline Meeting. The id is not a public retrieval key.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "offline",
+  location: "Кафе",
+})
+model OfflineMeetingConfirmation {
+  ...Record<never>;
+  ...MeetingConfirmationFields;
 
   @doc("One in-person Meeting.")
   @example("offline")
@@ -947,6 +1025,65 @@ model OfflineMeetingConfirmation {
   @doc("Saved snapshot of the final location.")
   @example("Кафе")
   location: string;
+}
+
+alias PhoneMeetingSnapshot = {
+  ...MeetingConfirmationFields;
+
+  @doc("One phone Meeting.")
+  @example("online")
+  format: "online";
+
+  @doc("Saved snapshot of the canonical E.164 Owner phone.")
+  @pattern("^\\+[1-9][0-9]{7,14}$")
+  @example("+79991234567")
+  ownerPhone: string;
+
+  @doc("Saved snapshot of the canonical E.164 Wisher phone.")
+  @pattern("^\\+[1-9][0-9]{7,14}$")
+  @example("+79990000001")
+  wisherPhone: string;
+};
+
+@doc("One-time confirmation of a phone Meeting. The id is not a public retrieval key.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "online",
+  ownerPhone: "+79991234567",
+  wisherPhone: "+79990000001",
+  phoneInstruction: "wisher_calls_owner",
+})
+model OnlineMeetingConfirmation {
+  ...Record<never>;
+  ...PhoneMeetingSnapshot;
+
+  @doc("The Wisher calls the Owner at the booked time. Neither the Owner nor the service initiates the call.")
+  @example("wisher_calls_owner")
+  phoneInstruction: "wisher_calls_owner";
+}
+
+@doc("Direct one-time confirmation with the snapshot for the selected Meeting format.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "online",
+  ownerPhone: "+79991234567",
+  wisherPhone: "+79990000001",
+  phoneInstruction: "wisher_calls_owner",
+})
+@discriminated(#{ envelope: "none", discriminatorPropertyName: "format" })
+union MeetingConfirmation {
+  offline: OfflineMeetingConfirmation,
+  online: OnlineMeetingConfirmation,
 }
 
 @doc("HTTP 409: invitation_stale when the revision changed, or slot_unavailable when the selected start is no longer valid.")
@@ -975,7 +1112,7 @@ op createMeeting(
 
   @doc("Booking details and the revision used to select the start.")
   @body
-  body: OfflineMeetingCreateInput,
+  body: MeetingCreateInput,
 ):
   | {
       @doc("Meeting created.")
@@ -984,7 +1121,7 @@ op createMeeting(
 
       @doc("One-time confirmation.")
       @body
-      body: OfflineMeetingConfirmation;
+      body: MeetingConfirmation;
     }
   | BadRequest
   | InvitationNotFound

@@ -16,6 +16,7 @@ const (
 	meetingOpenAPIPath = "/api/public/invitations/{token}/meetings"
 	meetingPath        = "/api/public/invitations/token-1/meetings"
 	meetingBody        = `{"expectedRevision":1,"start":"2026-12-22T09:00:00+03:00","durationMinutes":60,"title":" Тема ","wisherName":" Имя ","format":"offline","location":" Кафе "}`
+	onlineMeetingBody  = `{"expectedRevision":1,"start":"2026-12-22T09:00:00+03:00","durationMinutes":60,"title":" Тема ","wisherName":" Имя ","format":"online","wisherPhone":"+79990000001"}`
 )
 
 type lostMeetingResponse struct {
@@ -74,29 +75,120 @@ func TestOfflineMeetingCommitsEvenIfResponseIsLostAndDoesNotReplay(t *testing.T)
 	assertErrorCode(t, collectionBody, "method_not_allowed")
 }
 
-func TestOfflineMeetingConfirmationHTTP(t *testing.T) {
+func TestMeetingConfirmationHTTP(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		format  string
+		input   string
+		details map[string]any
+	}{
+		{"offline", meetingBody, map[string]any{"location": "Кафе"}},
+		{"online", onlineMeetingBody, map[string]any{
+			"ownerPhone": "+79991234567", "wisherPhone": "+79990000001", "phoneInstruction": "wisher_calls_owner",
+		}},
+	} {
+		t.Run(tt.format, func(t *testing.T) {
+			handler, _ := newAvailabilityHandler(t)
+			response, body := request(t, handler, http.MethodPost, meetingPath, tt.input, "application/json")
+			if response.StatusCode != http.StatusCreated {
+				t.Fatalf("create = %d %s", response.StatusCode, body)
+			}
+			assertJSONHeaders(t, response)
+			assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+			if response.Header.Get("Location") != "" {
+				t.Fatalf("unexpected Location: %q", response.Header.Get("Location"))
+			}
+			got := map[string]any{}
+			if err := json.Unmarshal(body, &got); err != nil {
+				t.Fatal(err)
+			}
+			delete(got, "id") // Required by the schema; the identifier is opaque.
+			want := map[string]any{
+				"title": "Тема", "wisherName": "Имя", "format": tt.format,
+				"start": "2026-12-22T09:00:00+03:00", "end": "2026-12-22T10:00:00+03:00", "durationMinutes": float64(60),
+			}
+			for key, value := range tt.details {
+				want[key] = value
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("public confirmation = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
+func TestMeetingFormatValidationHTTP(t *testing.T) {
+	t.Parallel()
+	handler, storage := newAvailabilityHandler(t)
+	for _, tt := range []struct {
+		name, input, path, code string
+	}{
+		{"missing phone", strings.Replace(onlineMeetingBody, `,"wisherPhone":"+79990000001"`, "", 1), "/wisherPhone", "required"},
+		{"blank phone", strings.Replace(onlineMeetingBody, "+79990000001", " ", 1), "/wisherPhone", "required"},
+		{"local phone", strings.Replace(onlineMeetingBody, "+79990000001", "89990000001", 1), "/wisherPhone", "invalid"},
+		{"formatted phone", strings.Replace(onlineMeetingBody, "+79990000001", "+7 999 000-00-01", 1), "/wisherPhone", "invalid"},
+		{"online with location", strings.TrimSuffix(onlineMeetingBody, "}") + `,"location":""}`, "/location", "not_allowed"},
+		{"offline with phone", strings.TrimSuffix(meetingBody, "}") + `,"wisherPhone":""}`, "/wisherPhone", "not_allowed"},
+		{"two formats in one value", strings.Replace(onlineMeetingBody, `"online"`, `"offline,online"`, 1), "/format", "invalid"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			response, body := request(t, handler, http.MethodPost, meetingPath, tt.input, "application/json")
+			if response.StatusCode != http.StatusUnprocessableEntity {
+				t.Fatalf("create = %d %s", response.StatusCode, body)
+			}
+			assertJSONHeaders(t, response)
+			assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+			assertErrorCode(t, body, "validation_failed")
+			var envelope struct {
+				Error struct {
+					FieldErrors []map[string]string `json:"fieldErrors"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(body, &envelope); err != nil {
+				t.Fatal(err)
+			}
+			want := []map[string]string{{"path": tt.path, "code": tt.code}}
+			if !reflect.DeepEqual(envelope.Error.FieldErrors, want) {
+				t.Fatalf("field errors = %v, want %v", envelope.Error.FieldErrors, want)
+			}
+		})
+	}
+	history, err := storage.ListInvitationMeetings("id-1")
+	if err != nil || len(history) != 0 {
+		t.Fatalf("failed requests left Meetings: %+v, %v", history, err)
+	}
+}
+
+func TestOnlineMeetingIsVisibleInOwnerCalendarWithoutLocation(t *testing.T) {
 	t.Parallel()
 	handler, _ := newAvailabilityHandler(t)
-	response, body := request(t, handler, http.MethodPost, meetingPath, meetingBody, "application/json")
+	response, body := request(t, handler, http.MethodPost, meetingPath, onlineMeetingBody, "application/json")
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("create = %d %s", response.StatusCode, body)
 	}
-	assertJSONHeaders(t, response)
-	assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
-	if response.Header.Get("Location") != "" {
-		t.Fatalf("unexpected Location: %q", response.Header.Get("Location"))
+	response, body = request(t, handler, http.MethodGet, calendarPath+"?month=2026-12", "", "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("calendar = %d %s", response.StatusCode, body)
 	}
-	got := map[string]any{}
-	if err := json.Unmarshal(body, &got); err != nil {
+	assertOpenAPIResponse(t, http.MethodGet, calendarPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+	var calendar struct {
+		Meetings []map[string]any `json:"meetings"`
+	}
+	if err := json.Unmarshal(body, &calendar); err != nil {
 		t.Fatal(err)
 	}
-	delete(got, "id") // Required by the schema; the identifier is opaque.
-	want := map[string]any{
-		"title": "Тема", "wisherName": "Имя", "format": "offline", "location": "Кафе",
-		"start": "2026-12-22T09:00:00+03:00", "end": "2026-12-22T10:00:00+03:00", "durationMinutes": float64(60),
+	if len(calendar.Meetings) != 1 {
+		t.Fatalf("expected one Meeting in Calendar: %s", body)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("public confirmation = %#v, want %#v", got, want)
+	meeting := calendar.Meetings[0]
+	if meeting["format"] != "online" || meeting["invitationId"] != "id-1" ||
+		meeting["ownerPhone"] != "+79991234567" || meeting["wisherPhone"] != "+79990000001" {
+		t.Fatalf("incomplete online snapshot: %s", body)
+	}
+	for _, field := range []string{"location", "phoneInstruction"} {
+		if _, exists := meeting[field]; exists {
+			t.Errorf("unexpected field %q in Owner snapshot: %s", field, body)
+		}
 	}
 }
 

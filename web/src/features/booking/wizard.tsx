@@ -2,13 +2,14 @@ import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from "
 import {
   ApiError,
   isUncertainMutationError,
+  type Format,
   type MeetingConfirmation,
   type PublicInvitation,
 } from "../../api/client";
 import { useAvailability, useCreateMeeting } from "../../api/query";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { OfflineMeetingDetails, type OfflineDraft } from "./meeting-details";
+import { MeetingDetails, type MeetingDraft } from "./meeting-details";
 import {
   bookingWizardReducer,
   canContinueBooking,
@@ -164,7 +165,6 @@ function DurationStage({
         <button
           key={duration}
           type="button"
-          aria-label={`${duration} минут`}
           aria-pressed={value === duration}
           onClick={() => onChange(duration)}
           className={cn(
@@ -172,7 +172,7 @@ function DurationStage({
             value === duration && "border-primary bg-primary/5 ring-2 ring-primary/20",
           )}
         >
-          <span className="text-xl font-semibold tracking-tight">{duration}</span>
+          <span className="text-xl font-semibold tracking-tight">{duration}</span>{" "}
           <span className="text-xs text-muted-foreground">минут</span>
         </button>
       ))}
@@ -358,11 +358,13 @@ export function BookingWizard({
   onInvitationChanged: () => void;
 }) {
   const [state, dispatch] = useReducer(bookingWizardReducer, initialBookingWizardState);
-  const [draft, setDraft] = useState<OfflineDraft>({
+  const [format, setFormat] = useState<Format>(invitation.formats[0]);
+  const [draft, setDraft] = useState<MeetingDraft>({
     title: "",
     wisherName: "",
     comment: "",
     location: invitation.defaultOfflineLocation ?? "",
+    wisherPhone: "",
   });
   const [uncertain, setUncertain] = useState(false);
   const availability = useAvailability(token, state.date, state.durationMinutes);
@@ -372,7 +374,6 @@ export function BookingWizard({
   const inFlight = useRef(false);
   useEffect(() => heading.current?.focus(), [state.stage]);
 
-  const offlineOffered = invitation.formats.includes("offline");
   const error = booking.error instanceof ApiError ? booking.error.payload.error.code : undefined;
   const conflict = error === "slot_unavailable" && state.stage === "start";
 
@@ -388,18 +389,21 @@ export function BookingWizard({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const { start, durationMinutes, stage } = state;
-    if (inFlight.current || stage !== "details" || !offlineOffered || !start || !durationMinutes) {
+    if (inFlight.current || stage !== "details" || !start || !durationMinutes) {
       return;
     }
     inFlight.current = true;
     try {
       const confirmation = await booking.mutateAsync({
-        ...draft,
+        title: draft.title,
+        wisherName: draft.wisherName,
         comment: draft.comment || undefined,
         expectedRevision: invitation.revision,
-        format: "offline",
         start,
         durationMinutes,
+        ...(format === "offline"
+          ? { format, location: draft.location }
+          : { format, wisherPhone: draft.wisherPhone }),
       });
       onBooked(confirmation);
     } catch (failure) {
@@ -516,19 +520,19 @@ export function BookingWizard({
             }}
           />
         ) : null}
-        {state.stage === "details" &&
-          (offlineOffered ? (
-            <OfflineMeetingDetails
-              id={formID}
-              draft={draft}
-              disabled={booking.isPending}
-              error={booking.error}
-              onChange={setDraft}
-              onSubmit={(event) => void submit(event)}
-            />
-          ) : (
-            <p>Запись на офлайн-встречу по этому приглашению недоступна.</p>
-          ))}
+        {state.stage === "details" ? (
+          <MeetingDetails
+            id={formID}
+            draft={draft}
+            format={format}
+            invitation={invitation}
+            disabled={booking.isPending}
+            error={booking.error}
+            onFormatChange={setFormat}
+            onChange={setDraft}
+            onSubmit={(event) => void submit(event)}
+          />
+        ) : null}
 
         <div className="flex items-center justify-between border-t pt-5">
           <Button
@@ -545,12 +549,7 @@ export function BookingWizard({
             Назад
           </Button>
           {state.stage === "details" ? (
-            <Button
-              key="submit"
-              type="submit"
-              form={formID}
-              disabled={!offlineOffered || booking.isPending}
-            >
+            <Button key="submit" type="submit" form={formID} disabled={booking.isPending}>
               {booking.isPending ? "Записываем…" : "Записаться"}
             </Button>
           ) : (
