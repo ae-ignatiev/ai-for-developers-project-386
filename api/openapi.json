@@ -694,6 +694,130 @@
           "Public Invitations"
         ]
       }
+    },
+    "/api/public/invitations/{token}/meetings": {
+      "post": {
+        "operationId": "createMeeting",
+        "summary": "Book a Meeting",
+        "description": "Atomically checks the Invitation revision and availability, creates the Meeting, and returns a one-time confirmation. A repeat does not replay the confirmation.",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "Secret Invitation token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The request has succeeded and a new resource has been created as a result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineMeetingConfirmation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 bad request error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 invitation not found error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409: invitation_stale when the revision changed, or slot_unavailable when the selected start is no longer valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "HTTP 410 invitation revoked error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP 413 request body too large error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "HTTP 415 unsupported media type error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422 semantic validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 internal error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Public Invitations"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineMeetingCreateInput"
+              }
+            }
+          },
+          "description": "Booking details and the revision used to select the start."
+        }
+      }
     }
   },
   "components": {
@@ -979,6 +1103,153 @@
           "revoked"
         ],
         "description": "Lifecycle state of an Invitation."
+      },
+      "OfflineMeetingConfirmation": {
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "location"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opaque Meeting identifier.",
+            "example": "AAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Booked start in the Owner time zone.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End computed by the server, in the Owner time zone.",
+            "example": "2026-12-22T09:30:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Booked duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Saved Meeting title.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Saved Wisher name.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Saved optional comment.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "offline"
+            ],
+            "description": "One in-person Meeting.",
+            "example": "offline"
+          },
+          "location": {
+            "type": "string",
+            "description": "Saved snapshot of the final location.",
+            "example": "Кафе"
+          }
+        },
+        "description": "One-time confirmation of an offline Meeting. The id is not a public retrieval key.",
+        "example": {
+          "id": "AAAAAAAAAAAAAAAAAAAAAA",
+          "start": "2026-12-22T09:00:00+03:00",
+          "end": "2026-12-22T09:30:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "offline",
+          "location": "Кафе"
+        }
+      },
+      "OfflineMeetingCreateInput": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "start",
+          "durationMinutes",
+          "title",
+          "wisherName",
+          "format",
+          "location"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Invitation revision used to select the booking parameters.",
+            "example": 1
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Selected instant with an explicit RFC 3339 offset.",
+            "example": "2026-12-22T09:00:00+03:00"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Selected fixed duration in elapsed minutes.",
+            "example": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Required single-line Meeting title of up to 100 Unicode code points.",
+            "example": "Обсуждение"
+          },
+          "wisherName": {
+            "type": "string",
+            "description": "Required single-line Wisher name of up to 100 Unicode code points.",
+            "example": "Анна"
+          },
+          "comment": {
+            "type": "string",
+            "description": "Optional multiline comment of up to 1000 Unicode code points.",
+            "example": "Буду у входа"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "offline"
+            ],
+            "description": "One in-person Meeting.",
+            "example": "offline"
+          },
+          "location": {
+            "type": "string",
+            "description": "Final location chosen by the Wisher, within the configured length limit.",
+            "example": "Кафе"
+          }
+        },
+        "description": "Fields a Wisher supplies to book an offline Meeting.",
+        "example": {
+          "expectedRevision": 1,
+          "start": "2026-12-22T09:00:00+03:00",
+          "durationMinutes": 30,
+          "title": "Обсуждение",
+          "wisherName": "Анна",
+          "format": "offline",
+          "location": "Кафе"
+        }
       },
       "OwnerInvitation": {
         "type": "object",

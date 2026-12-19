@@ -9,6 +9,8 @@ export type InvitationList = components["schemas"]["InvitationList"];
 export type OwnerInvitation = components["schemas"]["OwnerInvitation"];
 export type PublicInvitation = components["schemas"]["PublicInvitation"];
 export type PublicAvailability = components["schemas"]["PublicAvailability"];
+export type MeetingCreateInput = components["schemas"]["OfflineMeetingCreateInput"];
+export type MeetingConfirmation = components["schemas"]["OfflineMeetingConfirmation"];
 
 export class ApiError extends Error {
   readonly status: number;
@@ -31,6 +33,10 @@ export class NetworkError extends Error {
 
 export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
+}
+
+export function isUncertainMutationError(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 500;
 }
 
 function fallbackEnvelope(status: number): ErrorEnvelope {
@@ -163,6 +169,15 @@ export const api = {
       client.GET("/api/public/invitations/{token}/availability", {
         ...options,
         params: { path: { token }, query: { date, durationMinutes } },
+      }),
+    );
+  },
+
+  createMeeting(token: string, input: MeetingCreateInput): Promise<MeetingConfirmation> {
+    return unwrap(
+      client.POST("/api/public/invitations/{token}/meetings", {
+        params: { path: { token } },
+        body: input,
       }),
     );
   },

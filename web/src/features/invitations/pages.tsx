@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import type { FormEvent, ReactNode } from "react";
 import {
   ApiError,
+  isUncertainMutationError,
   type Format,
+  type MeetingConfirmation,
   type OwnerInvitation,
   type PublicInvitation,
 } from "../../api/client";
@@ -16,6 +18,7 @@ import {
 } from "../../api/query";
 import { Button } from "@/components/ui/button";
 import { BookingWizard } from "../booking/wizard";
+import { BookingConfirmation } from "../booking/confirmation";
 import { CopyInvitationLink } from "./copy-link";
 import { InvitationFields } from "./fields";
 import { initialInvitationFormState, invitationFormReducer, toCreateInvitationInput } from "./form";
@@ -261,9 +264,13 @@ export function CreateInvitationPage() {
   const [state, dispatch] = useReducer(invitationFormReducer, initialInvitationFormState);
   const mutation = useCreateInvitation();
   const navigate = useNavigate();
+  const uncertain = mutation.isError && isUncertainMutationError(mutation.error);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (uncertain || mutation.isPending) {
+      return;
+    }
     mutation.mutate(toCreateInvitationInput(state), {
       onSuccess: (created) => {
         void navigate(`/owner/invitations/${created.id}`);
@@ -286,16 +293,25 @@ export function CreateInvitationPage() {
         <InvitationFields state={state} dispatch={dispatch} error={mutation.error} />
 
         {mutation.isError ? (
-          <p
+          <div
             role="alert"
-            className="rounded-md border border-destructive/30 p-3 text-sm text-destructive"
+            className="space-y-2 rounded-md border border-destructive/30 p-3 text-sm text-destructive"
           >
-            {invitationErrorMessage(mutation.error)}
-          </p>
+            {uncertain ? (
+              <>
+                <p>Приглашение могло быть создано. Проверьте список перед повтором.</p>
+                <Link className="inline-block underline" to="/owner/invitations">
+                  Проверить список приглашений
+                </Link>
+              </>
+            ) : (
+              <p>{invitationErrorMessage(mutation.error)}</p>
+            )}
+          </div>
         ) : null}
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" disabled={mutation.isPending || uncertain}>
             {mutation.isPending ? "Создаём…" : "Создать приглашение"}
           </Button>
           <Link
@@ -312,21 +328,30 @@ export function CreateInvitationPage() {
 
 export function PublicInvitationPage() {
   const { token = "" } = useParams();
+  return <PublicInvitationFlow key={token} token={token} />;
+}
+
+function PublicInvitationFlow({ token }: { token: string }) {
   const query = usePublicInvitation(token);
   const notFound = query.error instanceof ApiError && query.error.status === 404;
   const revoked = query.error instanceof ApiError && query.error.status === 410;
-  // The wizard is local screen state; switching tokens leaves it closed again.
-  const [wizardToken, setWizardToken] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    meeting: MeetingConfirmation;
+    ownerTimeZone: string;
+  }>();
 
   return (
     <main
-      className={`mx-auto space-y-6 p-6 sm:p-10 ${wizardToken === token ? "max-w-5xl" : "max-w-2xl"}`}
+      className={`mx-auto space-y-6 p-6 sm:p-10 ${wizardOpen && !confirmation ? "max-w-5xl" : "max-w-2xl"}`}
     >
       <div className="space-y-2">
         <p className="text-sm font-medium text-muted-foreground">Регистратура</p>
         <h1 className="text-3xl font-semibold">Запись на встречу</h1>
       </div>
-      {query.isPending ? (
+      {confirmation ? (
+        <BookingConfirmation {...confirmation} />
+      ) : query.isPending ? (
         <LoadingState>Загружаем приглашение…</LoadingState>
       ) : query.isError ? (
         notFound ? (
@@ -349,15 +374,19 @@ export function PublicInvitationPage() {
             onRetry={() => void query.refetch()}
           />
         )
-      ) : wizardToken === token ? (
+      ) : wizardOpen ? (
         <BookingWizard
           key={query.data.revision}
           token={token}
           invitation={query.data}
-          onExit={() => setWizardToken(null)}
+          onExit={() => setWizardOpen(false)}
+          onBooked={(meeting) =>
+            setConfirmation({ meeting, ownerTimeZone: query.data.ownerTimeZone })
+          }
+          onInvitationChanged={() => void query.refetch()}
         />
       ) : (
-        <PublicInvitationDetails invitation={query.data} onStart={() => setWizardToken(token)} />
+        <PublicInvitationDetails invitation={query.data} onStart={() => setWizardOpen(true)} />
       )}
     </main>
   );

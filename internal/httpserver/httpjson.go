@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -31,6 +32,7 @@ const (
 	codeNotFound             = "not_found"
 	codeMethodNotAllowed     = "method_not_allowed"
 	codeInvitationStale      = "invitation_stale"
+	codeSlotUnavailable      = "slot_unavailable"
 	codeInvitationRevoked    = "invitation_revoked"
 	codeRequestTooLarge      = "request_too_large"
 	codeUnsupportedMediaType = "unsupported_media_type"
@@ -76,6 +78,24 @@ func writeValidationError(w http.ResponseWriter, r *http.Request, fields []field
 	}}, true)
 }
 
+func readJSONRequest(w http.ResponseWriter, r *http.Request, destination any) bool {
+	if !isJSONContentType(r.Header.Get("Content-Type")) {
+		writeAPIError(w, r, http.StatusUnsupportedMediaType, codeUnsupportedMediaType, "Unsupported media type")
+		return false
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
+	var sizeError *http.MaxBytesError
+	if errors.As(err, &sizeError) {
+		writeAPIError(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "Request body is too large")
+		return false
+	}
+	if err != nil || decodeStrictJSON(body, destination) != nil {
+		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+		return false
+	}
+	return true
+}
+
 // decodeStrictJSON accepts exactly one JSON object without duplicate keys,
 // explicit nulls, unknown fields, or trailing data.
 func decodeStrictJSON(data []byte, destination any) error {
@@ -101,18 +121,7 @@ func decodeStrictJSON(data []byte, destination any) error {
 		return err
 	}
 
-	strict := json.NewDecoder(bytes.NewReader(data))
-	strict.DisallowUnknownFields()
-	if err := strict.Decode(destination); err != nil {
-		return err
-	}
-	if err := strict.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("trailing JSON data")
-		}
-		return err
-	}
-	return nil
+	return jsonv2.Unmarshal(data, destination, jsonv2.RejectUnknownMembers(true))
 }
 
 func walkObject(decoder *json.Decoder) error {

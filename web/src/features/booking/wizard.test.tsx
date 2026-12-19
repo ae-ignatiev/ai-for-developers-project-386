@@ -37,7 +37,13 @@ function openWizard() {
   const client = createQueryClient({ retryDelay: 0 });
   const view = render(
     <QueryClientProvider client={client}>
-      <BookingWizard token="secret-token" invitation={publicInvitation()} onExit={() => {}} />
+      <BookingWizard
+        token="secret-token"
+        invitation={publicInvitation()}
+        onExit={() => {}}
+        onBooked={() => {}}
+        onInvitationChanged={() => {}}
+      />
     </QueryClientProvider>,
   );
   const user = userEvent.setup();
@@ -81,14 +87,13 @@ it("aborts obsolete availability and renders only the current token, date and du
   expect(new URL(requests[1].url).searchParams.get("durationMinutes")).toBe("30");
   expect(queryKeys.availability("secret-token", secondDate, 30)).toEqual([
     "public",
-    "invitations",
-    "secret-token",
     "availability",
+    "secret-token",
     secondDate,
     30,
   ]);
   expect(
-    client.getQueryData(["public", "invitations", "secret-token", "availability", secondDate, 30]),
+    client.getQueryData(["public", "availability", "secret-token", secondDate, 30]),
   ).toMatchObject({ date: secondDate });
   await act(async () => lateFirst.resolve([`${firstDate}T09:00:00+03:00`]));
   expect(screen.queryByRole("button", { name: "09:00" })).not.toBeInTheDocument();

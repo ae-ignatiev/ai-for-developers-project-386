@@ -1,0 +1,172 @@
+package memory_test
+
+import (
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/config"
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/domain"
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/memory"
+)
+
+func bookingStore(t *testing.T) (*memory.Store, domain.Invitation, domain.Invitation) {
+	t.Helper()
+	now := time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)
+	storage := memory.New(config.Defaults(), memory.WithClock(&fakeClock{times: []time.Time{now}}))
+	invitation := fixedInput()
+	invitation.DefaultOfflineLocation = strptr("Офис")
+	first, err := storage.CreateInvitation(invitation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := storage.CreateInvitation(invitation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return storage, first, second
+}
+
+func bookingInput(start time.Time, minutes int) domain.MeetingCreateInput {
+	return domain.MeetingCreateInput{
+		ExpectedRevision: 1, Start: start, DurationMinutes: minutes,
+		Title: "Встреча", WisherName: "Имя", Format: domain.FormatOffline, Location: " Кафе ",
+	}
+}
+
+func TestConcurrentOfflineMeetings(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 15, 6, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name   string
+		inputs []domain.MeetingCreateInput
+		wins   int
+	}{
+		{"same start", slices.Repeat([]domain.MeetingCreateInput{bookingInput(start, 30)}, 12), 1},
+		{"partial overlap", []domain.MeetingCreateInput{bookingInput(start, 60), bookingInput(start.Add(45*time.Minute), 30)}, 1},
+		{"touching", []domain.MeetingCreateInput{bookingInput(start, 30), bookingInput(start.Add(30*time.Minute), 60), bookingInput(start.Add(90*time.Minute), 30)}, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			storage, first, second := bookingStore(t)
+			invitations := []domain.Invitation{first, second}
+			begin := make(chan struct{})
+			results := make(chan error, len(tt.inputs))
+			var done sync.WaitGroup
+			for index, input := range tt.inputs {
+				invitation := invitations[index%len(invitations)]
+				done.Go(func() {
+					<-begin
+					meeting, err := storage.CreateMeeting(invitation.Token, input)
+					if err != nil && meeting != (domain.Meeting{}) {
+						t.Errorf("failed create returned a partial Meeting: %+v", meeting)
+					}
+					results <- err
+				})
+			}
+			close(begin)
+			done.Wait()
+			close(results)
+			wins := 0
+			for err := range results {
+				switch {
+				case err == nil:
+					wins++
+				case !errors.Is(err, domain.ErrSlotUnavailable):
+					t.Errorf("create returned %v, want slot unavailable", err)
+				}
+			}
+			left, err := storage.ListInvitationMeetings(first.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			right, err := storage.ListInvitationMeetings(second.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			meetings := append(left, right...)
+			if wins != tt.wins || len(meetings) != tt.wins {
+				t.Fatalf("successful creates = %d, stored Meetings = %d, want %d", wins, len(meetings), tt.wins)
+			}
+			for index, a := range meetings {
+				for _, b := range meetings[index+1:] {
+					if a.Start.Before(b.End) && b.Start.Before(a.End) {
+						t.Errorf("stored Meetings overlap: %+v and %+v", a, b)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestOfflineMeetingKeepsFinalLocationAfterInvitationEdit(t *testing.T) {
+	t.Parallel()
+	storage, first, second := bookingStore(t)
+	start := time.Date(2026, 12, 15, 7, 0, 0, 0, time.UTC)
+	input := bookingInput(start, 30)
+	available, err := storage.GetPublicAvailability(second.Token, "2026-12-15", 30)
+	if err != nil || !slices.ContainsFunc(available.Starts, start.Equal) {
+		t.Fatalf("original availability: %+v, %v", available, err)
+	}
+	meeting, err := storage.CreateMeeting(first.Token, input)
+	if err != nil || meeting.Location != "Кафе" || !meeting.End.Equal(start.Add(30*time.Minute)) {
+		t.Fatalf("created Meeting: %+v, %v", meeting, err)
+	}
+	_, err = storage.UpdateInvitation(first.ID, domain.UpdateInvitationInput{
+		ExpectedRevision: 1, Name: "Обновление", DurationsMinutes: []int{30},
+		Formats: []domain.Format{domain.FormatOffline}, DefaultOfflineLocation: strptr("Другое место"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := storage.ListInvitationMeetings(first.ID)
+	if err != nil || len(history) != 1 || history[0] != meeting {
+		t.Fatalf("stored snapshot: %+v, %v; want %+v", history, err, meeting)
+	}
+	available, err = storage.GetPublicAvailability(second.Token, "2026-12-15", 30)
+	if err != nil || slices.ContainsFunc(available.Starts, start.Equal) {
+		t.Fatalf("availability after booking: %+v, %v", available, err)
+	}
+	if _, err := storage.CreateMeeting(second.Token, input); !errors.Is(err, domain.ErrSlotUnavailable) {
+		t.Fatalf("create from stale availability = %v, want slot unavailable", err)
+	}
+}
+
+func TestOfflineMeetingRequiresFinalLocationWithinConfiguredLimit(t *testing.T) {
+	t.Parallel()
+	cfg := config.Defaults()
+	cfg.LocationMaxCodePoints = 2
+	now := time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)
+	storage := memory.New(cfg, memory.WithClock(&fakeClock{times: []time.Time{now}}))
+	invitation, err := storage.CreateInvitation(fixedInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := bookingInput(time.Date(2026, 12, 15, 7, 0, 0, 0, time.UTC), 30)
+
+	for _, tt := range []struct {
+		location string
+		code     string
+	}{{" \t ", domain.FieldRequired}, {"屋西口", domain.FieldTooLong}} {
+		input.Location = tt.location
+		_, err := storage.CreateMeeting(invitation.Token, input)
+		var validation *domain.ValidationError
+		want := []domain.FieldError{{Path: "/location", Code: tt.code}}
+		if !errors.As(err, &validation) || !slices.Equal(validation.Fields, want) {
+			t.Errorf("location %q: create error = %#v, want %v", tt.location, err, want)
+		}
+	}
+
+	input.Location = " e\u0301 "
+	meeting, err := storage.CreateMeeting(invitation.Token, input)
+	if err != nil || meeting.Location != "e\u0301" {
+		t.Fatalf("create at limit = %+v, %v", meeting, err)
+	}
+	history, err := storage.ListInvitationMeetings(invitation.ID)
+	if err != nil || len(history) != 1 {
+		t.Fatalf("stored Meetings = %+v, %v; want one valid Meeting", history, err)
+	}
+}

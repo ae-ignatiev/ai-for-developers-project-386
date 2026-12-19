@@ -1,0 +1,194 @@
+package httpserver_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/memory"
+)
+
+const (
+	meetingOpenAPIPath = "/api/public/invitations/{token}/meetings"
+	meetingPath        = "/api/public/invitations/token-1/meetings"
+	meetingBody        = `{"expectedRevision":1,"start":"2026-12-22T09:00:00+03:00","durationMinutes":60,"title":" Тема ","wisherName":" Имя ","format":"offline","location":" Кафе "}`
+)
+
+type lostMeetingResponse struct {
+	*httptest.ResponseRecorder
+}
+
+func (lostMeetingResponse) Write([]byte) (int, error) {
+	return 0, errors.New("client disconnected")
+}
+
+func TestOfflineMeetingCommitsEvenIfResponseIsLostAndDoesNotReplay(t *testing.T) {
+	t.Parallel()
+	handler, storage := newAvailabilityHandler(t)
+	before, body := request(t, handler, http.MethodGet, availabilityPath("?date=2026-12-22&durationMinutes=60"), "", "")
+	if before.StatusCode != http.StatusOK || !strings.Contains(string(body), "2026-12-22T09:00:00+03:00") {
+		t.Fatalf("initial availability = %d %s", before.StatusCode, body)
+	}
+
+	post := httptest.NewRequest(http.MethodPost, meetingPath, strings.NewReader(meetingBody))
+	post.Header.Set("Content-Type", "application/json")
+	post.Header.Set("Idempotency-Key", "same-value")
+	lost := lostMeetingResponse{httptest.NewRecorder()}
+	handler.ServeHTTP(lost, post)
+	if lost.Code != http.StatusCreated || lost.Body.Len() != 0 {
+		t.Fatalf("lost response = %d %s", lost.Code, lost.Body)
+	}
+
+	// Give the repeated HTTP request a fresh body, as on a real network retry.
+	repeated := httptest.NewRequest(http.MethodPost, meetingPath, strings.NewReader(meetingBody))
+	repeated.Header = post.Header.Clone()
+	retry := httptest.NewRecorder()
+	handler.ServeHTTP(retry, repeated)
+	if retry.Code != http.StatusConflict {
+		t.Fatalf("retry = %d %s", retry.Code, retry.Body)
+	}
+	assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, retry.Code, retry.Header().Get("Content-Type"), retry.Body.Bytes())
+	assertErrorCode(t, retry.Body.Bytes(), "slot_unavailable")
+	if strings.Contains(retry.Body.String(), "Кафе") || strings.Contains(retry.Body.String(), "09:00") {
+		t.Fatalf("conflict revealed booking details: %s", retry.Body)
+	}
+
+	history, err := storage.ListInvitationMeetings("id-1")
+	if err != nil || len(history) != 1 || history[0].Location != "Кафе" {
+		t.Fatalf("committed snapshot = %+v, %v", history, err)
+	}
+	read, readBody := request(t, handler, http.MethodGet, meetingPath+"/"+history[0].ID, "", "")
+	if read.StatusCode != http.StatusNotFound {
+		t.Fatalf("public retrieval = %d %s", read.StatusCode, readBody)
+	}
+	assertErrorCode(t, readBody, "not_found")
+	collection, collectionBody := request(t, handler, http.MethodGet, meetingPath, "", "")
+	if collection.StatusCode != http.StatusMethodNotAllowed || collection.Header.Get("Allow") != "POST" {
+		t.Fatalf("public collection read = %d %v %s", collection.StatusCode, collection.Header, collectionBody)
+	}
+	assertJSONHeaders(t, collection)
+	assertErrorCode(t, collectionBody, "method_not_allowed")
+}
+
+func TestOfflineMeetingConfirmationHTTP(t *testing.T) {
+	t.Parallel()
+	handler, _ := newAvailabilityHandler(t)
+	response, body := request(t, handler, http.MethodPost, meetingPath, meetingBody, "application/json")
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("create = %d %s", response.StatusCode, body)
+	}
+	assertJSONHeaders(t, response)
+	assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+	if response.Header.Get("Location") != "" {
+		t.Fatalf("unexpected Location: %q", response.Header.Get("Location"))
+	}
+	got := map[string]any{}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	delete(got, "id") // Required by the schema; the identifier is opaque.
+	want := map[string]any{
+		"title": "Тема", "wisherName": "Имя", "format": "offline", "location": "Кафе",
+		"start": "2026-12-22T09:00:00+03:00", "end": "2026-12-22T10:00:00+03:00", "durationMinutes": float64(60),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("public confirmation = %#v, want %#v", got, want)
+	}
+}
+
+func TestOfflineMeetingCreateErrorsHTTP(t *testing.T) {
+	t.Parallel()
+	handler, storage := newAvailabilityHandler(t)
+	tests := []struct {
+		name        string
+		path        string
+		body        string
+		contentType string
+		status      int
+		code        string
+	}{
+		{"missing Invitation", "/api/public/invitations/missing/meetings", meetingBody, "application/json", 404, "invitation_not_found"},
+		{"stale revision", meetingPath, strings.Replace(meetingBody, `"expectedRevision":1`, `"expectedRevision":2`, 1), "application/json", 409, "invitation_stale"},
+		{"off grid", meetingPath, strings.Replace(meetingBody, "T09:00:00", "T09:01:00", 1), "application/json", 409, "slot_unavailable"},
+		{"unknown field", meetingPath, `{"end":"2026-12-22T10:00:00+03:00"}`, "application/json", 400, "bad_request"},
+		{"wrong case field", meetingPath, `{"Title":"Тема"}`, "application/json", 400, "bad_request"},
+		{"explicit null", meetingPath, `{"location":null}`, "application/json", 400, "bad_request"},
+		{"duplicate field", meetingPath, `{"format":"offline","format":"offline"}`, "application/json", 400, "bad_request"},
+		{"trailing data", meetingPath, meetingBody + `{}`, "application/json", 400, "bad_request"},
+		{"missing offset", meetingPath, strings.Replace(meetingBody, "+03:00", "", 1), "application/json", 400, "bad_request"},
+		{"wrong integer type", meetingPath, `{"durationMinutes":30.0}`, "application/json", 400, "bad_request"},
+		{"wrong media type", meetingPath, meetingBody, "text/plain", 415, "unsupported_media_type"},
+		{"over the limit", meetingPath, strings.Repeat(" ", 65537), "application/json", 413, "request_too_large"},
+		{"required location", meetingPath, strings.Replace(meetingBody, `" Кафе "`, `"  "`, 1), "application/json", 422, "validation_failed"},
+		{"unoffered duration", meetingPath, strings.Replace(meetingBody, `"durationMinutes":60`, `"durationMinutes":45`, 1), "application/json", 422, "validation_failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			response, body := request(t, handler, http.MethodPost, tt.path, tt.body, tt.contentType)
+			if response.StatusCode != tt.status {
+				t.Fatalf("status = %d, want %d: %s", response.StatusCode, tt.status, body)
+			}
+			assertJSONHeaders(t, response)
+			assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+			assertErrorCode(t, body, tt.code)
+		})
+	}
+	if _, err := storage.RevokeInvitation("id-1"); err != nil {
+		t.Fatal(err)
+	}
+	response, body := request(t, handler, http.MethodPost, meetingPath, meetingBody, "application/json")
+	if response.StatusCode != http.StatusGone {
+		t.Fatalf("revoked = %d %s", response.StatusCode, body)
+	}
+	assertJSONHeaders(t, response)
+	assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+	assertErrorCode(t, body, "invitation_revoked")
+	if strings.Contains(string(body), "Офис") || strings.Contains(string(body), "+79991234567") {
+		t.Fatalf("revoked response revealed parameters: %s", body)
+	}
+	history, err := storage.ListInvitationMeetings("id-1")
+	if err != nil || len(history) != 0 {
+		t.Fatalf("failed requests left Meetings: %+v, %v", history, err)
+	}
+}
+
+func TestOfflineMeetingInternalErrorHTTP(t *testing.T) {
+	t.Parallel()
+	handler := testHandler(failingStore{})
+	response, body := request(t, handler, http.MethodPost, meetingPath, meetingBody, "application/json")
+	if response.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d %s", response.StatusCode, body)
+	}
+	assertJSONHeaders(t, response)
+	assertOpenAPIResponse(t, http.MethodPost, meetingOpenAPIPath, response.StatusCode, response.Header.Get("Content-Type"), body)
+	assertErrorCode(t, body, "internal_error")
+}
+
+func TestOfflineMeetingIDFailureDoesNotCommit(t *testing.T) {
+	t.Parallel()
+	storage := testStore(t, memory.WithIDGenerator((&sequenceGenerator{values: []string{"invitation", "meeting"}}).Next),
+		memory.WithTokenGenerator((&sequenceGenerator{values: []string{"token-1"}}).Next))
+	handler := testHandler(storage)
+	created, body := request(t, handler, http.MethodPost, "/api/owner/invitations", validCreateBody(), "application/json")
+	if created.StatusCode != http.StatusCreated {
+		t.Fatalf("create Invitation = %d %s", created.StatusCode, body)
+	}
+	created, body = request(t, handler, http.MethodPost, meetingPath, meetingBody, "application/json")
+	if created.StatusCode != http.StatusCreated {
+		t.Fatalf("create first Meeting = %d %s", created.StatusCode, body)
+	}
+	next := strings.Replace(meetingBody, "T09:00:00", "T10:00:00", 1)
+	response, body := request(t, handler, http.MethodPost, meetingPath, next, "application/json")
+	if response.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("exhausted IDs = %d %s", response.StatusCode, body)
+	}
+	assertErrorCode(t, body, "internal_error")
+	history, err := storage.ListInvitationMeetings("invitation")
+	if err != nil || len(history) != 1 {
+		t.Fatalf("history after failed ID generation = %+v, %v", history, err)
+	}
+}
