@@ -1,8 +1,14 @@
-import { useReducer } from "react";
-import type { PublicInvitation } from "../../api/client";
-import { useAvailability } from "../../api/query";
+import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from "react";
+import {
+  ApiError,
+  isUncertainMutationError,
+  type MeetingConfirmation,
+  type PublicInvitation,
+} from "../../api/client";
+import { useAvailability, useCreateMeeting } from "../../api/query";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { OfflineMeetingDetails, type OfflineDraft } from "./meeting-details";
 import {
   bookingWizardReducer,
   canContinueBooking,
@@ -286,7 +292,7 @@ function StartStage({
   value: string | undefined;
   onChange: (start: string) => void;
 }) {
-  if (availability.isPending) {
+  if (availability.isPending || availability.isFetching) {
     return <output className="block text-muted-foreground">Загружаем свободное время…</output>;
   }
   if (availability.isError) {
@@ -338,36 +344,111 @@ function StartStage({
   );
 }
 
-function DetailsStage() {
-  return (
-    <div className="space-y-1 rounded-xl border border-dashed p-4">
-      <p className="font-medium">Данные встречи</p>
-      <p className="text-sm text-muted-foreground">
-        Выбор времени ничего не бронирует, пока встреча не создана.
-      </p>
-    </div>
-  );
-}
-
 export function BookingWizard({
   token,
   invitation,
   onExit,
+  onBooked,
+  onInvitationChanged,
 }: {
   token: string;
   invitation: PublicInvitation;
   onExit: () => void;
+  onBooked: (meeting: MeetingConfirmation) => void;
+  onInvitationChanged: () => void;
 }) {
   const [state, dispatch] = useReducer(bookingWizardReducer, initialBookingWizardState);
+  const [draft, setDraft] = useState<OfflineDraft>({
+    title: "",
+    wisherName: "",
+    comment: "",
+    location: invitation.defaultOfflineLocation ?? "",
+  });
+  const [uncertain, setUncertain] = useState(false);
   const availability = useAvailability(token, state.date, state.durationMinutes);
-  if (state.start && availability.isSuccess && !availability.data.starts.includes(state.start)) {
+  const booking = useCreateMeeting(token);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const formID = useId();
+  const inFlight = useRef(false);
+  useEffect(() => heading.current?.focus(), [state.stage]);
+
+  const offlineOffered = invitation.formats.includes("offline");
+  const error = booking.error instanceof ApiError ? booking.error.payload.error.code : undefined;
+  const conflict = error === "slot_unavailable" && state.stage === "start";
+
+  if (
+    state.stage === "start" &&
+    state.start &&
+    availability.isSuccess &&
+    !availability.data.starts.includes(state.start)
+  ) {
     dispatch({ type: "clearUnavailableStart" });
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const { start, durationMinutes, stage } = state;
+    if (inFlight.current || stage !== "details" || !offlineOffered || !start || !durationMinutes) {
+      return;
+    }
+    inFlight.current = true;
+    try {
+      const confirmation = await booking.mutateAsync({
+        ...draft,
+        comment: draft.comment || undefined,
+        expectedRevision: invitation.revision,
+        format: "offline",
+        start,
+        durationMinutes,
+      });
+      onBooked(confirmation);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.payload.error.code === "slot_unavailable") {
+        dispatch({ type: "clearUnavailableStart" });
+        void availability.refetch();
+      } else if (
+        failure instanceof ApiError &&
+        (failure.status === 404 ||
+          failure.status === 410 ||
+          failure.payload.error.code === "invitation_stale")
+      ) {
+        onInvitationChanged();
+      } else if (isUncertainMutationError(failure)) {
+        setUncertain(true);
+      }
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  if (error === "invitation_revoked" || error === "invitation_not_found") {
+    return (
+      <h2 role="alert" className="text-xl font-semibold">
+        {error === "invitation_revoked" ? "Приглашение отозвано" : "Приглашение не найдено"}
+      </h2>
+    );
+  }
+  if (error === "invitation_stale") {
+    return (
+      <div className="space-y-3">
+        <p role="alert">Условия приглашения изменились. Нужно выбрать параметры заново.</p>
+        <Button type="button" onClick={onInvitationChanged}>
+          Обновить приглашение
+        </Button>
+      </div>
+    );
   }
 
   return (
     <div className="grid gap-8 lg:grid-cols-[19rem_1fr]">
       <aside className="h-fit space-y-6 lg:sticky lg:top-8">
-        <Button type="button" variant="link" className="px-0" onClick={onExit}>
+        <Button
+          type="button"
+          variant="link"
+          className="px-0"
+          disabled={booking.isPending}
+          onClick={onExit}
+        >
           ← Все детали приглашения
         </Button>
         <div className="border-y py-5">
@@ -386,9 +467,30 @@ export function BookingWizard({
           <p className="text-sm font-medium text-muted-foreground">
             Шаг {stageNumbers[state.stage]} из 4
           </p>
-          <h2 className="text-2xl font-semibold">{stageTitles[state.stage]}</h2>
+          <h2 ref={heading} tabIndex={-1} className="text-2xl font-semibold">
+            {stageTitles[state.stage]}
+          </h2>
           <p className="text-sm text-muted-foreground">{stageHint(state.stage, invitation)}</p>
         </div>
+
+        {conflict || uncertain || (state.stage === "details" && booking.isError) ? (
+          <div role="alert" className="space-y-2 rounded-xl border border-destructive/30 p-4">
+            {conflict ? <p>Старт уже недоступен. Выберите другое свободное время.</p> : null}
+            {uncertain ? (
+              <p>
+                Не удалось получить подтверждение. Встреча могла быть создана. Проверьте свободное
+                время перед повтором: другой старт может создать вторую встречу.
+              </p>
+            ) : null}
+            {state.stage === "details" && booking.isError && !uncertain ? (
+              <p>
+                {booking.error instanceof ApiError && booking.error.status === 422
+                  ? "Проверьте данные в полях формы."
+                  : "Не удалось записаться. Попробуйте ещё раз."}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         {state.stage === "duration" ? (
           <DurationStage
@@ -408,22 +510,52 @@ export function BookingWizard({
           <StartStage
             availability={availability}
             value={state.start}
-            onChange={(start) => dispatch({ type: "selectStart", start })}
+            onChange={(start) => {
+              booking.reset();
+              dispatch({ type: "selectStart", start });
+            }}
           />
         ) : null}
-        {state.stage === "details" ? <DetailsStage /> : null}
+        {state.stage === "details" &&
+          (offlineOffered ? (
+            <OfflineMeetingDetails
+              id={formID}
+              draft={draft}
+              disabled={booking.isPending}
+              error={booking.error}
+              onChange={setDraft}
+              onSubmit={(event) => void submit(event)}
+            />
+          ) : (
+            <p>Запись на офлайн-встречу по этому приглашению недоступна.</p>
+          ))}
 
         <div className="flex items-center justify-between border-t pt-5">
           <Button
             type="button"
             variant="ghost"
-            disabled={state.stage === "duration"}
-            onClick={() => dispatch({ type: "back" })}
+            disabled={state.stage === "duration" || booking.isPending}
+            onClick={() => {
+              if (state.stage === "details" && uncertain) {
+                void availability.refetch();
+              }
+              dispatch({ type: "back" });
+            }}
           >
             Назад
           </Button>
-          {state.stage !== "details" ? (
+          {state.stage === "details" ? (
             <Button
+              key="submit"
+              type="submit"
+              form={formID}
+              disabled={!offlineOffered || booking.isPending}
+            >
+              {booking.isPending ? "Записываем…" : "Записаться"}
+            </Button>
+          ) : (
+            <Button
+              key="continue"
               type="button"
               disabled={
                 !canContinueBooking(state) ||
@@ -433,7 +565,7 @@ export function BookingWizard({
             >
               Продолжить
             </Button>
-          ) : null}
+          )}
         </div>
       </section>
     </div>

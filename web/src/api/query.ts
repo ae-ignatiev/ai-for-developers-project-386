@@ -5,16 +5,20 @@ import {
   api,
   isAbortError,
   type CreateInvitationInput,
+  type MeetingCreateInput,
   type UpdateInvitationInput,
 } from "./client";
 
+const ownerRoot = ["owner"] as const;
+const publicRoot = ["public"] as const;
+const availabilityRoot = [...publicRoot, "availability"] as const;
+
 export const queryKeys = {
-  invitations: ["owner", "invitations"] as const,
-  invitation: (invitationId: string) => ["owner", "invitations", invitationId] as const,
-  publicInvitations: ["public", "invitations"] as const,
-  publicInvitation: (token: string) => ["public", "invitations", token] as const,
+  invitations: [...ownerRoot, "invitations"] as const,
+  invitation: (invitationId: string) => [...ownerRoot, "invitations", invitationId] as const,
+  publicInvitation: (token: string) => [...publicRoot, "invitations", token] as const,
   availability: (token: string, date: string, durationMinutes: number) =>
-    ["public", "invitations", token, "availability", date, durationMinutes] as const,
+    [...availabilityRoot, token, date, durationMinutes] as const,
 };
 
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
@@ -36,6 +40,8 @@ export function createQueryClient(options: { retryDelay?: number } = {}): QueryC
         ...(options.retryDelay === undefined ? {} : { retryDelay: options.retryDelay }),
       },
       mutations: {
+        // Explicit submissions fail immediately instead of running on reconnect.
+        networkMode: "always",
         retry: false,
       },
     },
@@ -97,7 +103,7 @@ export function useUpdateInvitation() {
     onSuccess: (updated, { invitationId }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.invitations });
       void queryClient.invalidateQueries({ queryKey: queryKeys.invitation(invitationId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.publicInvitations });
+      void queryClient.invalidateQueries({ queryKey: publicRoot });
     },
   });
 }
@@ -111,7 +117,19 @@ export function useRevokeInvitation() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.invitation(invitationId) });
       // Revocation removes the cached active public state entirely so no
       // stale active metadata or availability survives the write.
-      void queryClient.removeQueries({ queryKey: queryKeys.publicInvitations });
+      void queryClient.removeQueries({ queryKey: publicRoot });
+    },
+  });
+}
+
+export function useCreateMeeting(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: MeetingCreateInput) => api.createMeeting(token, input),
+    gcTime: 0,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: availabilityRoot });
+      void queryClient.invalidateQueries({ queryKey: ownerRoot });
     },
   });
 }

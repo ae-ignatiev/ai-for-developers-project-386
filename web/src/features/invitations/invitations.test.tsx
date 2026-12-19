@@ -110,6 +110,29 @@ describe("Owner invitations list and detail", () => {
 });
 
 describe("Create Invitation form", () => {
+  it("directs the Owner to the list when the create response is lost", async () => {
+    let attempts = 0;
+    const created = ownerInvitation({ name: "Консультация" });
+    server.use(
+      http.post("/api/owner/invitations", () => {
+        attempts++;
+        return HttpResponse.error();
+      }),
+      http.get("/api/owner/invitations", () => HttpResponse.json({ invitations: [created] })),
+    );
+    const user = userEvent.setup();
+    renderAt("/owner/invitations/new");
+    const name = screen.getByLabelText("Название (только для владельца)");
+    await user.type(name, created.name);
+    await user.click(screen.getByRole("button", { name: "Создать приглашение" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Приглашение могло быть создано/);
+    expect(name).toHaveValue(created.name);
+    expect(screen.getByRole("button", { name: "Создать приглашение" })).toBeDisabled();
+    await user.click(screen.getByRole("link", { name: "Проверить список приглашений" }));
+    expect(await screen.findByRole("link", { name: created.name })).toBeVisible();
+    expect(attempts).toBe(1);
+  });
+
   it("shows conditional format fields and clears them when disabled", async () => {
     const user = userEvent.setup();
     renderAt("/owner/invitations/new");

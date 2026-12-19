@@ -132,6 +132,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/invitations/{token}/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book a Meeting
+         * @description Atomically checks the Invitation revision and availability, creates the Meeting, and returns a one-time confirmation. A repeat does not replay the confirmation.
+         */
+        post: operations["createMeeting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -332,6 +352,128 @@ export interface components {
          * @enum {string}
          */
         InvitationStatus: "active" | "revoked";
+        /**
+         * @description One-time confirmation of an offline Meeting. The id is not a public retrieval key.
+         * @example {
+         *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+         *       "start": "2026-12-22T09:00:00+03:00",
+         *       "end": "2026-12-22T09:30:00+03:00",
+         *       "durationMinutes": 30,
+         *       "title": "Обсуждение",
+         *       "wisherName": "Анна",
+         *       "format": "offline",
+         *       "location": "Кафе"
+         *     }
+         */
+        OfflineMeetingConfirmation: {
+            /**
+             * @description Opaque Meeting identifier.
+             * @example AAAAAAAAAAAAAAAAAAAAAA
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Booked start in the Owner time zone.
+             * @example 2026-12-22T09:00:00+03:00
+             */
+            start: string;
+            /**
+             * Format: date-time
+             * @description End computed by the server, in the Owner time zone.
+             * @example 2026-12-22T09:30:00+03:00
+             */
+            end: string;
+            /**
+             * Format: int32
+             * @description Booked duration in elapsed minutes.
+             * @example 30
+             */
+            durationMinutes: number;
+            /**
+             * @description Saved Meeting title.
+             * @example Обсуждение
+             */
+            title: string;
+            /**
+             * @description Saved Wisher name.
+             * @example Анна
+             */
+            wisherName: string;
+            /**
+             * @description Saved optional comment.
+             * @example Буду у входа
+             */
+            comment?: string;
+            /**
+             * @description One in-person Meeting.
+             * @example offline
+             * @enum {string}
+             */
+            format: "offline";
+            /**
+             * @description Saved snapshot of the final location.
+             * @example Кафе
+             */
+            location: string;
+        };
+        /**
+         * @description Fields a Wisher supplies to book an offline Meeting.
+         * @example {
+         *       "expectedRevision": 1,
+         *       "start": "2026-12-22T09:00:00+03:00",
+         *       "durationMinutes": 30,
+         *       "title": "Обсуждение",
+         *       "wisherName": "Анна",
+         *       "format": "offline",
+         *       "location": "Кафе"
+         *     }
+         */
+        OfflineMeetingCreateInput: {
+            /**
+             * Format: int32
+             * @description Invitation revision used to select the booking parameters.
+             * @example 1
+             */
+            expectedRevision: number;
+            /**
+             * Format: date-time
+             * @description Selected instant with an explicit RFC 3339 offset.
+             * @example 2026-12-22T09:00:00+03:00
+             */
+            start: string;
+            /**
+             * Format: int32
+             * @description Selected fixed duration in elapsed minutes.
+             * @example 30
+             */
+            durationMinutes: number;
+            /**
+             * @description Required single-line Meeting title of up to 100 Unicode code points.
+             * @example Обсуждение
+             */
+            title: string;
+            /**
+             * @description Required single-line Wisher name of up to 100 Unicode code points.
+             * @example Анна
+             */
+            wisherName: string;
+            /**
+             * @description Optional multiline comment of up to 1000 Unicode code points.
+             * @example Буду у входа
+             */
+            comment?: string;
+            /**
+             * @description One in-person Meeting.
+             * @example offline
+             * @enum {string}
+             */
+            format: "offline";
+            /**
+             * @description Final location chosen by the Wisher, within the configured length limit.
+             * @example Кафе
+             */
+            location: string;
+        };
         /**
          * @description Owner-visible Invitation including internal identity and audit timestamps.
          * @example {
@@ -1178,6 +1320,106 @@ export interface operations {
             };
             /** @description HTTP 410 invitation revoked error. */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 422 semantic validation error. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 500 internal error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Secret Invitation token. */
+                token: string;
+            };
+            cookie?: never;
+        };
+        /** @description Booking details and the revision used to select the start. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineMeetingCreateInput"];
+            };
+        };
+        responses: {
+            /** @description The request has succeeded and a new resource has been created as a result. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineMeetingConfirmation"];
+                };
+            };
+            /** @description HTTP 400 bad request error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 404 invitation not found error. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 409: invitation_stale when the revision changed, or slot_unavailable when the selected start is no longer valid. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 410 invitation revoked error. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 413 request body too large error. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description HTTP 415 unsupported media type error. */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,7 +15,7 @@ import (
 
 const (
 	maxGenerationAttempts = 8
-	invitationIDBytes     = 16
+	idBytes               = 16
 	tokenBytes            = 32
 )
 
@@ -29,6 +29,7 @@ type Store struct {
 	newToken            store.Generator
 	invitationsByID     map[string]domain.Invitation
 	invitationIDByToken map[string]string
+	meetingsByID        map[string]domain.Meeting
 }
 
 type options struct {
@@ -71,7 +72,7 @@ func (systemClock) Now() time.Time { return time.Now() }
 func New(cfg config.Config, opts ...Option) *Store {
 	o := options{
 		clock:    systemClock{},
-		newID:    func() (string, error) { return randomBase64(invitationIDBytes) },
+		newID:    func() (string, error) { return randomBase64(idBytes) },
 		newToken: func() (string, error) { return randomBase64(tokenBytes) },
 	}
 	for _, opt := range opts {
@@ -90,6 +91,7 @@ func New(cfg config.Config, opts ...Option) *Store {
 		newToken:            o.newToken,
 		invitationsByID:     make(map[string]domain.Invitation),
 		invitationIDByToken: make(map[string]string),
+		meetingsByID:        make(map[string]domain.Meeting),
 	}
 }
 
@@ -235,19 +237,10 @@ func (s *Store) RevokeInvitation(id string) (domain.Invitation, error) {
 
 func (s *Store) GetPublicInvitation(token string) (domain.PublicInvitation, error) {
 	s.mu.RLock()
-	id, ok := s.invitationIDByToken[token]
-	if !ok {
+	invitation, err := s.activeInvitationByToken(token)
+	if err != nil {
 		s.mu.RUnlock()
-		return domain.PublicInvitation{}, domain.ErrInvitationNotFound
-	}
-	invitation, ok := s.invitationsByID[id]
-	if !ok {
-		s.mu.RUnlock()
-		return domain.PublicInvitation{}, domain.ErrInvitationNotFound
-	}
-	if invitation.Status == domain.StatusRevoked {
-		s.mu.RUnlock()
-		return domain.PublicInvitation{}, domain.ErrInvitationRevoked
+		return domain.PublicInvitation{}, err
 	}
 	now := s.clock.Now().In(s.location)
 	s.mu.RUnlock()
@@ -276,45 +269,44 @@ func (s *Store) GetPublicInvitation(token string) (domain.PublicInvitation, erro
 // their public lookup errors; an unoffered duration fails /durationMinutes.
 func (s *Store) GetPublicAvailability(token string, date string, durationMinutes int) (domain.PublicAvailability, error) {
 	s.mu.RLock()
-	id, ok := s.invitationIDByToken[token]
-	if !ok {
-		s.mu.RUnlock()
-		return domain.PublicAvailability{}, domain.ErrInvitationNotFound
-	}
-	invitation, ok := s.invitationsByID[id]
-	if !ok {
-		s.mu.RUnlock()
-		return domain.PublicAvailability{}, domain.ErrInvitationNotFound
-	}
-	if invitation.Status == domain.StatusRevoked {
-		s.mu.RUnlock()
-		return domain.PublicAvailability{}, domain.ErrInvitationRevoked
-	}
-	now := s.clock.Now()
-	revision := invitation.Revision
-	durations := append([]int(nil), invitation.DurationsMinutes...)
-	s.mu.RUnlock()
+	defer s.mu.RUnlock()
 
-	if !domain.OffersDuration(durations, durationMinutes) {
-		return domain.PublicAvailability{}, &domain.ValidationError{
-			Fields: []domain.FieldError{{Path: "/durationMinutes", Code: domain.FieldNotAllowed}},
-		}
+	invitation, err := s.activeInvitationByToken(token)
+	if err != nil {
+		return domain.PublicAvailability{}, err
 	}
-	starts, err := domain.AvailableStarts(domain.AvailabilityQuery{
-		Rules:            s.rules,
-		Now:              now,
-		OfferedDurations: durations,
-		Busy:             []domain.TimeInterval{},
-	}, date, durationMinutes)
+	starts, err := domain.AvailableStarts(s.availabilityQuery(invitation, s.clock.Now()), date, durationMinutes)
 	if err != nil {
 		return domain.PublicAvailability{}, err
 	}
 	return domain.PublicAvailability{
-		Revision:        revision,
+		Revision:        invitation.Revision,
 		Date:            date,
 		DurationMinutes: durationMinutes,
 		Starts:          starts,
 	}, nil
+}
+
+// activeInvitationByToken requires the Store lock to be held.
+func (s *Store) activeInvitationByToken(token string) (domain.Invitation, error) {
+	id, ok := s.invitationIDByToken[token]
+	if !ok {
+		return domain.Invitation{}, domain.ErrInvitationNotFound
+	}
+	invitation := s.invitationsByID[id]
+	if invitation.Status == domain.StatusRevoked {
+		return domain.Invitation{}, domain.ErrInvitationRevoked
+	}
+	return invitation, nil
+}
+
+// availabilityQuery takes a consistent view of all busy intervals under the Store lock.
+func (s *Store) availabilityQuery(invitation domain.Invitation, now time.Time) domain.AvailabilityQuery {
+	busy := make([]domain.TimeInterval, 0, len(s.meetingsByID))
+	for _, meeting := range s.meetingsByID {
+		busy = append(busy, meeting.TimeInterval)
+	}
+	return domain.AvailabilityQuery{Rules: s.rules, Now: now, OfferedDurations: invitation.DurationsMinutes, Busy: busy}
 }
 
 // buildAvailabilityRules projects the immutable Owner config onto the single

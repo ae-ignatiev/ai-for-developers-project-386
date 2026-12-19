@@ -761,3 +761,142 @@ op getPublicAvailability(
   | InvitationRevoked
   | ValidationFailed
   | InternalError;
+
+@doc("Fields a Wisher supplies to book an offline Meeting.")
+@example(#{
+  expectedRevision: 1,
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "offline",
+  location: "Кафе",
+})
+model OfflineMeetingCreateInput {
+  @doc("Invitation revision used to select the booking parameters.")
+  @example(1)
+  expectedRevision: int32;
+
+  @doc("Selected instant with an explicit RFC 3339 offset.")
+  @example(offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"))
+  start: offsetDateTime;
+
+  @doc("Selected fixed duration in elapsed minutes.")
+  @example(30)
+  durationMinutes: int32;
+
+  @doc("Required single-line Meeting title of up to 100 Unicode code points.")
+  @example("Обсуждение")
+  title: string;
+
+  @doc("Required single-line Wisher name of up to 100 Unicode code points.")
+  @example("Анна")
+  wisherName: string;
+
+  @doc("Optional multiline comment of up to 1000 Unicode code points.")
+  @example("Буду у входа")
+  comment?: string;
+
+  @doc("One in-person Meeting.")
+  @example("offline")
+  format: "offline";
+
+  @doc("Final location chosen by the Wisher, within the configured length limit.")
+  @example("Кафе")
+  location: string;
+}
+
+@doc("One-time confirmation of an offline Meeting. The id is not a public retrieval key.")
+@example(#{
+  id: "AAAAAAAAAAAAAAAAAAAAAA",
+  start: offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"),
+  end: offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"),
+  durationMinutes: 30,
+  title: "Обсуждение",
+  wisherName: "Анна",
+  format: "offline",
+  location: "Кафе",
+})
+model OfflineMeetingConfirmation {
+  @doc("Opaque Meeting identifier.")
+  @example("AAAAAAAAAAAAAAAAAAAAAA")
+  id: string;
+
+  @doc("Booked start in the Owner time zone.")
+  @example(offsetDateTime.fromISO("2026-12-22T09:00:00+03:00"))
+  start: offsetDateTime;
+
+  @doc("End computed by the server, in the Owner time zone.")
+  @example(offsetDateTime.fromISO("2026-12-22T09:30:00+03:00"))
+  end: offsetDateTime;
+
+  @doc("Booked duration in elapsed minutes.")
+  @example(30)
+  durationMinutes: int32;
+
+  @doc("Saved Meeting title.")
+  @example("Обсуждение")
+  title: string;
+
+  @doc("Saved Wisher name.")
+  @example("Анна")
+  wisherName: string;
+
+  @doc("Saved optional comment.")
+  @example("Буду у входа")
+  comment?: string;
+
+  @doc("One in-person Meeting.")
+  @example("offline")
+  format: "offline";
+
+  @doc("Saved snapshot of the final location.")
+  @example("Кафе")
+  location: string;
+}
+
+@doc("HTTP 409: invitation_stale when the revision changed, or slot_unavailable when the selected start is no longer valid.")
+@error
+model MeetingConflict {
+  @doc("HTTP status code.")
+  @example(409)
+  @statusCode
+  statusCode: 409;
+
+  @doc("Safe error envelope without busy Meeting details.")
+  @body
+  body: ErrorEnvelope;
+}
+
+@route("/api/public/invitations/{token}/meetings")
+@post
+@summary("Book a Meeting")
+@doc("Atomically checks the Invitation revision and availability, creates the Meeting, and returns a one-time confirmation. A repeat does not replay the confirmation.")
+@tag("Public Invitations")
+op createMeeting(
+  @doc("Secret Invitation token.")
+  @example("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
+  @path
+  token: string,
+
+  @doc("Booking details and the revision used to select the start.")
+  @body
+  body: OfflineMeetingCreateInput,
+):
+  | {
+      @doc("Meeting created.")
+      @statusCode
+      statusCode: 201;
+
+      @doc("One-time confirmation.")
+      @body
+      body: OfflineMeetingConfirmation;
+    }
+  | BadRequest
+  | InvitationNotFound
+  | MeetingConflict
+  | InvitationRevoked
+  | RequestTooLarge
+  | UnsupportedMediaType
+  | ValidationFailed
+  | InternalError;

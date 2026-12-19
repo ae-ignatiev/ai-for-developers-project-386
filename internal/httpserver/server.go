@@ -95,15 +95,20 @@ func (s *server) serveAPI(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/api/public/invitations/"):
 		rest := strings.TrimPrefix(r.URL.Path, "/api/public/invitations/")
 		token, suffix, hasSuffix := strings.Cut(rest, "/")
-		if token == "" || (hasSuffix && suffix != "availability") {
+		if token == "" {
 			notFoundAPI(w, r)
 			return
 		}
-		if hasSuffix {
+		switch {
+		case !hasSuffix:
+			s.servePublicInvitation(w, r, token)
+		case suffix == "availability":
 			s.servePublicAvailability(w, r, token)
-			return
+		case suffix == "meetings":
+			s.createMeeting(w, r, token)
+		default:
+			notFoundAPI(w, r)
 		}
-		s.servePublicInvitation(w, r, token)
 	default:
 		notFoundAPI(w, r)
 	}
@@ -151,23 +156,8 @@ type createInvitationRequest struct {
 }
 
 func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
-	if !isJSONContentType(r.Header.Get("Content-Type")) {
-		writeAPIError(w, r, http.StatusUnsupportedMediaType, codeUnsupportedMediaType, "Unsupported media type")
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
-	if err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
-			writeAPIError(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "Request body is too large")
-			return
-		}
-		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
-		return
-	}
 	var request createInvitationRequest
-	if err := decodeStrictJSON(body, &request); err != nil {
-		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+	if !readJSONRequest(w, r, &request) {
 		return
 	}
 	formats := make([]domain.Format, 0, len(request.Formats))
@@ -250,23 +240,8 @@ type updateInvitationRequest struct {
 }
 
 func (s *server) updateInvitation(w http.ResponseWriter, r *http.Request, id string) {
-	if !isJSONContentType(r.Header.Get("Content-Type")) {
-		writeAPIError(w, r, http.StatusUnsupportedMediaType, codeUnsupportedMediaType, "Unsupported media type")
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
-	if err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
-			writeAPIError(w, r, http.StatusRequestEntityTooLarge, codeRequestTooLarge, "Request body is too large")
-			return
-		}
-		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
-		return
-	}
 	var request updateInvitationRequest
-	if err := decodeStrictJSON(body, &request); err != nil {
-		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
+	if !readJSONRequest(w, r, &request) {
 		return
 	}
 	formats := make([]domain.Format, 0, len(request.Formats))

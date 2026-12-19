@@ -5,6 +5,8 @@ const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./web/e2e",
+  // Keep Chromium and axe scans within the same resource budget on CI and locally.
+  workers: 2,
   // A flaky required test must be fixed, not retried.
   retries: 0,
   use: {
