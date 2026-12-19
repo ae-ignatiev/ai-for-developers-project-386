@@ -18,6 +18,8 @@ func bookingStore(t *testing.T) (*memory.Store, domain.Invitation, domain.Invita
 	storage := memory.New(config.Defaults(), memory.WithClock(&fakeClock{times: []time.Time{now}}))
 	invitation := fixedInput()
 	invitation.DefaultOfflineLocation = strptr("Офис")
+	invitation.Formats = []domain.Format{domain.FormatOffline}
+	invitation.OwnerPhone = nil
 	first, err := storage.CreateInvitation(invitation)
 	if err != nil {
 		t.Fatal(err)
