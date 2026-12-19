@@ -16,10 +16,11 @@ type meetingCreateRequest struct {
 	WisherName       string        `json:"wisherName"`
 	Comment          string        `json:"comment"`
 	Format           domain.Format `json:"format"`
-	Location         string        `json:"location"`
+	Location         *string       `json:"location"`
+	WisherPhone      *string       `json:"wisherPhone"`
 }
 
-type offlineMeetingConfirmation struct {
+type meetingConfirmation struct {
 	ID              string        `json:"id"`
 	Title           string        `json:"title"`
 	WisherName      string        `json:"wisherName"`
@@ -28,7 +29,18 @@ type offlineMeetingConfirmation struct {
 	End             time.Time     `json:"end"`
 	DurationMinutes int           `json:"durationMinutes"`
 	Format          domain.Format `json:"format"`
-	Location        string        `json:"location"`
+}
+
+type offlineMeetingConfirmation struct {
+	meetingConfirmation
+	Location string `json:"location"`
+}
+
+type onlineMeetingConfirmation struct {
+	meetingConfirmation
+	OwnerPhone       string `json:"ownerPhone"`
+	WisherPhone      string `json:"wisherPhone"`
+	PhoneInstruction string `json:"phoneInstruction"`
 }
 
 func (s *server) createMeeting(w http.ResponseWriter, r *http.Request, token string) {
@@ -53,16 +65,27 @@ func (s *server) createMeeting(w http.ResponseWriter, r *http.Request, token str
 		Comment:          request.Comment,
 		Format:           request.Format,
 		Location:         request.Location,
+		WisherPhone:      request.WisherPhone,
 	})
 	if err != nil {
 		writeMeetingError(w, r, err)
 		return
 	}
-	writeJSON(w, r, http.StatusCreated, offlineMeetingConfirmation{
+	confirmation := meetingConfirmation{
 		ID: meeting.ID, Title: meeting.Title, WisherName: meeting.WisherName, Comment: meeting.Comment,
 		Start: meeting.Start, End: meeting.End, DurationMinutes: meeting.DurationMinutes,
-		Format: meeting.Format, Location: meeting.Location,
-	}, true)
+		Format: meeting.Format,
+	}
+	if meeting.Format == domain.FormatOnline {
+		writeJSON(w, r, http.StatusCreated, onlineMeetingConfirmation{
+			meetingConfirmation: confirmation,
+			OwnerPhone:          meeting.OwnerPhone,
+			WisherPhone:         meeting.WisherPhone,
+			PhoneInstruction:    "wisher_calls_owner",
+		}, true)
+		return
+	}
+	writeJSON(w, r, http.StatusCreated, offlineMeetingConfirmation{confirmation, meeting.Location}, true)
 }
 
 func writeMeetingError(w http.ResponseWriter, r *http.Request, err error) {

@@ -21,6 +21,8 @@ type Meeting struct {
 	DurationMinutes int
 	Format          Format
 	Location        string
+	OwnerPhone      string
+	WisherPhone     string
 }
 
 type MeetingCreateInput struct {
@@ -31,7 +33,8 @@ type MeetingCreateInput struct {
 	WisherName       string
 	Comment          string
 	Format           Format
-	Location         string
+	Location         *string
+	WisherPhone      *string
 }
 
 // ValidateMeetingCreate checks fields independently of the current Invitation.
@@ -70,11 +73,33 @@ func ValidateMeetingCreate(input MeetingCreateInput, locationLimit int) (Meeting
 	}
 	switch input.Format {
 	case FormatOffline:
-		input.Location = text("/location", input.Location, locationLimit, true)
+		if input.Location == nil {
+			add("/location", FieldRequired)
+		} else {
+			location := text("/location", *input.Location, locationLimit, true)
+			input.Location = &location
+		}
+		if input.WisherPhone != nil {
+			add("/wisherPhone", FieldNotAllowed)
+		}
 	case "":
 		add("/format", FieldRequired)
 	case FormatOnline:
-		add("/format", FieldNotAllowed)
+		if input.Location != nil {
+			add("/location", FieldNotAllowed)
+		}
+		if input.WisherPhone == nil {
+			add("/wisherPhone", FieldRequired)
+		} else {
+			phone := strings.TrimSpace(*input.WisherPhone)
+			switch {
+			case phone == "":
+				add("/wisherPhone", FieldRequired)
+			case !e164Pattern.MatchString(phone):
+				add("/wisherPhone", FieldInvalid)
+			}
+			input.WisherPhone = &phone
+		}
 	default:
 		add("/format", FieldInvalid)
 	}

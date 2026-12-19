@@ -45,7 +45,13 @@ func (s *Store) CreateMeeting(token string, input domain.MeetingCreateInput) (do
 			ID: id, InvitationID: invitation.ID,
 			Title: input.Title, WisherName: input.WisherName, Comment: input.Comment,
 			TimeInterval:    domain.TimeInterval{Start: start, End: start.Add(time.Duration(input.DurationMinutes) * time.Minute)},
-			DurationMinutes: input.DurationMinutes, Format: input.Format, Location: input.Location,
+			DurationMinutes: input.DurationMinutes, Format: input.Format,
+		}
+		if input.Format == domain.FormatOffline {
+			meeting.Location = *input.Location
+		} else {
+			meeting.OwnerPhone = *invitation.OwnerPhone
+			meeting.WisherPhone = *input.WisherPhone
 		}
 		s.meetingsByID[id] = meeting
 		return meeting, nil

@@ -618,6 +618,23 @@ func validateSchema(t *testing.T, contract map[string]any, schema map[string]any
 		validateSchema(t, contract, target, value, path)
 		return
 	}
+	if discriminator, ok := schema["discriminator"].(map[string]any); ok {
+		object, ok := value.(map[string]any)
+		if !ok {
+			t.Errorf("%s = %T, want discriminated object", path, value)
+			return
+		}
+		property := discriminator["propertyName"].(string)
+		variant, _ := object[property].(string)
+		mapping := discriminator["mapping"].(map[string]any)
+		ref, ok := mapping[variant].(string)
+		if !ok {
+			t.Errorf("%s.%s = %v, unknown discriminator", path, property, object[property])
+			return
+		}
+		validateSchema(t, contract, map[string]any{"$ref": ref}, value, path)
+		return
+	}
 	if allOf, ok := schema["allOf"].([]any); ok {
 		for _, item := range allOf {
 			validateSchema(t, contract, item.(map[string]any), value, path)
@@ -658,6 +675,9 @@ func validateSchema(t *testing.T, contract map[string]any, schema map[string]any
 		if !ok {
 			t.Errorf("%s = %T, want string", path, value)
 			return
+		}
+		if pattern, ok := schema["pattern"].(string); ok && !regexp.MustCompile(pattern).MatchString(text) {
+			t.Errorf("%s = %q does not match %s", path, text, pattern)
 		}
 		switch schema["format"] {
 		case "date":
@@ -707,6 +727,11 @@ func validateObject(t *testing.T, contract map[string]any, props map[string]any,
 	for name, propertyValue := range object {
 		propertySchema, ok := props[name].(map[string]any)
 		if !ok {
+			additional, _ := schema["additionalProperties"].(map[string]any)
+			not, disallowsAll := additional["not"].(map[string]any)
+			if schema["additionalProperties"] == false || (disallowsAll && len(not) == 0) {
+				t.Errorf("%s has unexpected field %q", path, name)
+			}
 			continue
 		}
 		validateSchema(t, contract, propertySchema, propertyValue, path+"."+name)

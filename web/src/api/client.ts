@@ -9,8 +9,8 @@ export type InvitationList = components["schemas"]["InvitationList"];
 export type OwnerInvitation = components["schemas"]["OwnerInvitation"];
 export type PublicInvitation = components["schemas"]["PublicInvitation"];
 export type PublicAvailability = components["schemas"]["PublicAvailability"];
-export type MeetingCreateInput = components["schemas"]["OfflineMeetingCreateInput"];
-export type MeetingConfirmation = components["schemas"]["OfflineMeetingConfirmation"];
+export type MeetingCreateInput = components["schemas"]["MeetingCreateInput"];
+export type MeetingConfirmation = components["schemas"]["MeetingConfirmation"];
 
 export class ApiError extends Error {
   readonly status: number;

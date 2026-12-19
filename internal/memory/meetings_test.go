@@ -22,6 +22,8 @@ func bookingStore(t *testing.T) (*memory.Store, domain.Invitation, domain.Invita
 	if err != nil {
 		t.Fatal(err)
 	}
+	invitation.Formats = []domain.Format{domain.FormatOffline, domain.FormatOnline}
+	invitation.OwnerPhone = strptr("+79990000001")
 	second, err := storage.CreateInvitation(invitation)
 	if err != nil {
 		t.Fatal(err)
@@ -32,13 +34,17 @@ func bookingStore(t *testing.T) (*memory.Store, domain.Invitation, domain.Invita
 func bookingInput(start time.Time, minutes int) domain.MeetingCreateInput {
 	return domain.MeetingCreateInput{
 		ExpectedRevision: 1, Start: start, DurationMinutes: minutes,
-		Title: "Встреча", WisherName: "Имя", Format: domain.FormatOffline, Location: " Кафе ",
+		Title: "Встреча", WisherName: "Имя", Format: domain.FormatOffline, Location: strptr(" Кафе "),
 	}
 }
 
-func TestConcurrentOfflineMeetings(t *testing.T) {
+func TestConcurrentMeetings(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 15, 6, 0, 0, 0, time.UTC)
+	online := bookingInput(start.Add(45*time.Minute), 30)
+	online.Format = domain.FormatOnline
+	online.Location = nil
+	online.WisherPhone = strptr("+79990000002")
 	tests := []struct {
 		name   string
 		inputs []domain.MeetingCreateInput
@@ -46,6 +52,7 @@ func TestConcurrentOfflineMeetings(t *testing.T) {
 	}{
 		{"same start", slices.Repeat([]domain.MeetingCreateInput{bookingInput(start, 30)}, 12), 1},
 		{"partial overlap", []domain.MeetingCreateInput{bookingInput(start, 60), bookingInput(start.Add(45*time.Minute), 30)}, 1},
+		{"partial overlap across formats", []domain.MeetingCreateInput{bookingInput(start, 60), online}, 1},
 		{"touching", []domain.MeetingCreateInput{bookingInput(start, 30), bookingInput(start.Add(30*time.Minute), 60), bookingInput(start.Add(90*time.Minute), 30)}, 3},
 	}
 	for _, tt := range tests {
@@ -135,6 +142,55 @@ func TestOfflineMeetingKeepsFinalLocationAfterInvitationEdit(t *testing.T) {
 	}
 }
 
+func TestOnlineMeetingKeepsBothPhoneSnapshotsAfterInvitationEdit(t *testing.T) {
+	t.Parallel()
+	storage, first, _ := bookingStore(t)
+	start := time.Date(2026, 12, 15, 7, 0, 0, 0, time.UTC)
+	phone := " +79990000003 "
+	input := domain.MeetingCreateInput{
+		ExpectedRevision: first.Revision, Start: start, DurationMinutes: 30,
+		Title: "Встреча", WisherName: "Имя", Format: domain.FormatOnline, WisherPhone: &phone,
+	}
+	_, err := storage.CreateMeeting(first.Token, input)
+	var validation *domain.ValidationError
+	want := []domain.FieldError{{Path: "/format", Code: domain.FieldNotAllowed}}
+	if !errors.As(err, &validation) || !slices.Equal(validation.Fields, want) {
+		t.Fatalf("unoffered online format: %v, want %v", err, want)
+	}
+
+	updated, err := storage.UpdateInvitation(first.ID, domain.UpdateInvitationInput{
+		ExpectedRevision: 1, Name: "Телефонная встреча", DurationsMinutes: []int{30},
+		Formats: []domain.Format{domain.FormatOffline, domain.FormatOnline}, OwnerPhone: strptr("+79990000001"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.ExpectedRevision = updated.Revision
+	meeting, err := storage.CreateMeeting(first.Token, input)
+	if err != nil || meeting.Format != domain.FormatOnline || meeting.Location != "" ||
+		meeting.OwnerPhone != "+79990000001" || meeting.WisherPhone != "+79990000003" {
+		t.Fatalf("created online Meeting: %+v, %v", meeting, err)
+	}
+	phone = "+79990000004"
+	updated, err = storage.UpdateInvitation(first.ID, domain.UpdateInvitationInput{
+		ExpectedRevision: updated.Revision, Name: "Новый телефон", DurationsMinutes: []int{30},
+		Formats: []domain.Format{domain.FormatOnline}, OwnerPhone: strptr("+79990000002"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.ExpectedRevision = updated.Revision
+	input.Start = start.Add(30 * time.Minute)
+	next, err := storage.CreateMeeting(first.Token, input)
+	if err != nil || next.OwnerPhone != "+79990000002" || next.WisherPhone != "+79990000004" {
+		t.Fatalf("new online Meeting: %+v, %v", next, err)
+	}
+	history, err := storage.ListInvitationMeetings(first.ID)
+	if err != nil || !slices.Equal(history, []domain.Meeting{meeting, next}) {
+		t.Fatalf("stored snapshots: %+v, %v", history, err)
+	}
+}
+
 func TestOfflineMeetingRequiresFinalLocationWithinConfiguredLimit(t *testing.T) {
 	t.Parallel()
 	cfg := config.Defaults()
@@ -151,7 +207,7 @@ func TestOfflineMeetingRequiresFinalLocationWithinConfiguredLimit(t *testing.T) 
 		location string
 		code     string
 	}{{" \t ", domain.FieldRequired}, {"屋西口", domain.FieldTooLong}} {
-		input.Location = tt.location
+		input.Location = &tt.location
 		_, err := storage.CreateMeeting(invitation.Token, input)
 		var validation *domain.ValidationError
 		want := []domain.FieldError{{Path: "/location", Code: tt.code}}
@@ -160,7 +216,7 @@ func TestOfflineMeetingRequiresFinalLocationWithinConfiguredLimit(t *testing.T) 
 		}
 	}
 
-	input.Location = " e\u0301 "
+	input.Location = strptr(" e\u0301 ")
 	meeting, err := storage.CreateMeeting(invitation.Token, input)
 	if err != nil || meeting.Location != "e\u0301" {
 		t.Fatalf("create at limit = %+v, %v", meeting, err)

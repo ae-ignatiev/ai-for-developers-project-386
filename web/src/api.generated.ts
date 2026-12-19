@@ -353,6 +353,35 @@ export interface components {
          */
         InvitationStatus: "active" | "revoked";
         /**
+         * @description Direct one-time confirmation with the snapshot for the selected Meeting format.
+         * @example {
+         *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+         *       "start": "2026-12-22T09:00:00+03:00",
+         *       "end": "2026-12-22T09:30:00+03:00",
+         *       "durationMinutes": 30,
+         *       "title": "Обсуждение",
+         *       "wisherName": "Анна",
+         *       "format": "online",
+         *       "ownerPhone": "+79991234567",
+         *       "wisherPhone": "+79990000001",
+         *       "phoneInstruction": "wisher_calls_owner"
+         *     }
+         */
+        MeetingConfirmation: components["schemas"]["OfflineMeetingConfirmation"] | components["schemas"]["OnlineMeetingConfirmation"];
+        /**
+         * @description Booking details for exactly one Meeting format.
+         * @example {
+         *       "expectedRevision": 1,
+         *       "start": "2026-12-22T09:00:00+03:00",
+         *       "durationMinutes": 30,
+         *       "title": "Обсуждение",
+         *       "wisherName": "Анна",
+         *       "format": "online",
+         *       "wisherPhone": "+79990000001"
+         *     }
+         */
+        MeetingCreateInput: components["schemas"]["OfflineMeetingCreateInput"] | components["schemas"]["OnlineMeetingCreateInput"];
+        /**
          * @description One-time confirmation of an offline Meeting. The id is not a public retrieval key.
          * @example {
          *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
@@ -405,8 +434,7 @@ export interface components {
              */
             comment?: string;
             /**
-             * @description One in-person Meeting.
-             * @example offline
+             * @description One in-person Meeting. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             format: "offline";
@@ -415,6 +443,8 @@ export interface components {
              * @example Кафе
              */
             location: string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description Fields a Wisher supplies to book an offline Meeting.
@@ -463,8 +493,7 @@ export interface components {
              */
             comment?: string;
             /**
-             * @description One in-person Meeting.
-             * @example offline
+             * @description One in-person Meeting. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             format: "offline";
@@ -473,6 +502,145 @@ export interface components {
              * @example Кафе
              */
             location: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description One-time confirmation of a phone Meeting. The id is not a public retrieval key.
+         * @example {
+         *       "id": "AAAAAAAAAAAAAAAAAAAAAA",
+         *       "start": "2026-12-22T09:00:00+03:00",
+         *       "end": "2026-12-22T09:30:00+03:00",
+         *       "durationMinutes": 30,
+         *       "title": "Обсуждение",
+         *       "wisherName": "Анна",
+         *       "format": "online",
+         *       "ownerPhone": "+79991234567",
+         *       "wisherPhone": "+79990000001",
+         *       "phoneInstruction": "wisher_calls_owner"
+         *     }
+         */
+        OnlineMeetingConfirmation: {
+            /**
+             * @description Opaque Meeting identifier.
+             * @example AAAAAAAAAAAAAAAAAAAAAA
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Booked start in the Owner time zone.
+             * @example 2026-12-22T09:00:00+03:00
+             */
+            start: string;
+            /**
+             * Format: date-time
+             * @description End computed by the server, in the Owner time zone.
+             * @example 2026-12-22T09:30:00+03:00
+             */
+            end: string;
+            /**
+             * Format: int32
+             * @description Booked duration in elapsed minutes.
+             * @example 30
+             */
+            durationMinutes: number;
+            /**
+             * @description Saved Meeting title.
+             * @example Обсуждение
+             */
+            title: string;
+            /**
+             * @description Saved Wisher name.
+             * @example Анна
+             */
+            wisherName: string;
+            /**
+             * @description Saved optional comment.
+             * @example Буду у входа
+             */
+            comment?: string;
+            /**
+             * @description One phone Meeting. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            format: "online";
+            /**
+             * @description Saved snapshot of the canonical E.164 Owner phone.
+             * @example +79991234567
+             */
+            ownerPhone: string;
+            /**
+             * @description Saved snapshot of the canonical E.164 Wisher phone.
+             * @example +79990000001
+             */
+            wisherPhone: string;
+            /**
+             * @description The Wisher calls the Owner at the booked time. Neither the Owner nor the service initiates the call.
+             * @example wisher_calls_owner
+             * @enum {string}
+             */
+            phoneInstruction: "wisher_calls_owner";
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description Fields a Wisher supplies to book a phone Meeting.
+         * @example {
+         *       "expectedRevision": 1,
+         *       "start": "2026-12-22T09:00:00+03:00",
+         *       "durationMinutes": 30,
+         *       "title": "Обсуждение",
+         *       "wisherName": "Анна",
+         *       "format": "online",
+         *       "wisherPhone": "+79990000001"
+         *     }
+         */
+        OnlineMeetingCreateInput: {
+            /**
+             * Format: int32
+             * @description Invitation revision used to select the booking parameters.
+             * @example 1
+             */
+            expectedRevision: number;
+            /**
+             * Format: date-time
+             * @description Selected instant with an explicit RFC 3339 offset.
+             * @example 2026-12-22T09:00:00+03:00
+             */
+            start: string;
+            /**
+             * Format: int32
+             * @description Selected fixed duration in elapsed minutes.
+             * @example 30
+             */
+            durationMinutes: number;
+            /**
+             * @description Required single-line Meeting title of up to 100 Unicode code points.
+             * @example Обсуждение
+             */
+            title: string;
+            /**
+             * @description Required single-line Wisher name of up to 100 Unicode code points.
+             * @example Анна
+             */
+            wisherName: string;
+            /**
+             * @description Optional multiline comment of up to 1000 Unicode code points.
+             * @example Буду у входа
+             */
+            comment?: string;
+            /**
+             * @description One phone Meeting. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            format: "online";
+            /**
+             * @description Canonical E.164 Wisher phone after trimming outer whitespace, used as a backup contact.
+             * @example +79990000001
+             */
+            wisherPhone: string;
+        } & {
+            [key: string]: unknown;
         };
         /**
          * @description Owner-visible Invitation including internal identity and audit timestamps.
@@ -1360,7 +1528,7 @@ export interface operations {
         /** @description Booking details and the revision used to select the start. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OfflineMeetingCreateInput"];
+                "application/json": components["schemas"]["MeetingCreateInput"];
             };
         };
         responses: {
@@ -1370,7 +1538,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OfflineMeetingConfirmation"];
+                    "application/json": components["schemas"]["MeetingConfirmation"];
                 };
             };
             /** @description HTTP 400 bad request error. */
