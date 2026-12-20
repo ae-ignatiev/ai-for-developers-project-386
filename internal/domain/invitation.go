@@ -89,7 +89,9 @@ func (i Invitation) Clone() Invitation {
 	return clone
 }
 
-type CreateInvitationInput struct {
+type CreateInvitationInput = InvitationParameters
+
+type InvitationParameters struct {
 	Name                   string
 	Description            *string
 	DurationsMinutes       []int
@@ -163,7 +165,8 @@ func ValidateCreateInvitation(in CreateInvitationInput, limits ValidationLimits)
 			add(path, FieldOutOfRange)
 		case limits.StartGridMinutes <= 0 || duration%limits.StartGridMinutes != 0:
 			add(path, FieldInvalid)
-		case seenDurations[duration]:
+		}
+		if seenDurations[duration] {
 			add(path, FieldDuplicate)
 		}
 		seenDurations[duration] = true
@@ -202,33 +205,26 @@ func ValidateCreateInvitation(in CreateInvitationInput, limits ValidationLimits)
 
 	if in.DefaultOfflineLocation != nil {
 		location := strings.TrimSpace(*in.DefaultOfflineLocation)
-		if location != "" {
-			switch {
-			case !hasOffline:
-				add("/defaultOfflineLocation", FieldNotAllowed)
-			case limits.LocationMaxCodePoints <= 0 || utf8.RuneCountInString(location) > limits.LocationMaxCodePoints:
-				add("/defaultOfflineLocation", FieldTooLong)
-			default:
-				out.DefaultOfflineLocation = &location
-			}
+		switch {
+		case !hasOffline:
+			add("/defaultOfflineLocation", FieldNotAllowed)
+		case location != "" && (limits.LocationMaxCodePoints <= 0 || utf8.RuneCountInString(location) > limits.LocationMaxCodePoints):
+			add("/defaultOfflineLocation", FieldTooLong)
+		case location != "":
+			out.DefaultOfflineLocation = &location
 		}
 	}
-
 	if in.OwnerPhone != nil {
 		phone := strings.TrimSpace(*in.OwnerPhone)
-		if phone == "" {
-			if hasOnline {
-				add("/ownerPhone", FieldRequired)
-			}
-		} else {
-			switch {
-			case !hasOnline:
-				add("/ownerPhone", FieldNotAllowed)
-			case !e164Pattern.MatchString(phone):
-				add("/ownerPhone", FieldInvalid)
-			default:
-				out.OwnerPhone = &phone
-			}
+		switch {
+		case !hasOnline:
+			add("/ownerPhone", FieldNotAllowed)
+		case phone == "":
+			add("/ownerPhone", FieldRequired)
+		case !e164Pattern.MatchString(phone):
+			add("/ownerPhone", FieldInvalid)
+		default:
+			out.OwnerPhone = &phone
 		}
 	} else if hasOnline {
 		add("/ownerPhone", FieldRequired)

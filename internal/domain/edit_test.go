@@ -11,13 +11,15 @@ import (
 
 func validUpdateInput() domain.UpdateInvitationInput {
 	return domain.UpdateInvitationInput{
-		ExpectedRevision:       1,
-		Name:                   "  Обновлённое название  ",
-		Description:            strptr("  Новое описание  "),
-		DurationsMinutes:       []int{90, 30},
-		Formats:                []domain.Format{domain.FormatOnline, domain.FormatOffline},
-		DefaultOfflineLocation: strptr("  Переговорная  "),
-		OwnerPhone:             strptr("  +79991234567  "),
+		ExpectedRevision: 1,
+		InvitationParameters: domain.InvitationParameters{
+			Name:                   "  Обновлённое название  ",
+			Description:            strptr("  Новое описание  "),
+			DurationsMinutes:       []int{90, 30},
+			Formats:                []domain.Format{domain.FormatOnline, domain.FormatOffline},
+			DefaultOfflineLocation: strptr("  Переговорная  "),
+			OwnerPhone:             strptr("  +79991234567  "),
+		},
 	}
 }
 

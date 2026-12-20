@@ -9,6 +9,7 @@ import type { components } from "../../api.generated";
 import { errorEnvelope, ownerInvitation, publicInvitation } from "../../test/fixtures";
 
 const server = setupServer(
+  http.get("/api/owner/invitations", () => HttpResponse.json({ invitations: [] })),
   http.get("/api/owner/invitations/:id/meetings", () => HttpResponse.json({ meetings: [] })),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -58,6 +59,25 @@ describe("Owner invitations list and detail", () => {
     );
     expect(await screen.findByText("Ссылка скопирована")).toBeDefined();
     expect(writeText).toHaveBeenCalledWith(expected);
+  });
+
+  it("keeps revoke confirmation tied to its Invitation when switching between details", async () => {
+    const first = ownerInvitation();
+    const second = ownerInvitation({ id: "id-2", name: "Второе приглашение" });
+    server.use(
+      http.get("/api/owner/invitations", () => HttpResponse.json({ invitations: [first, second] })),
+      http.get("/api/owner/invitations/id-1", () => HttpResponse.json(first)),
+      http.get("/api/owner/invitations/id-2", () => HttpResponse.json(second)),
+    );
+    const user = userEvent.setup();
+    renderAt("/owner/invitations/id-1");
+    await screen.findByRole("heading", { name: first.name });
+    await user.click(await screen.findByRole("link", { name: second.name }));
+    await screen.findByRole("heading", { name: second.name });
+    await user.click(screen.getByRole("button", { name: "Отозвать приглашение" }));
+    await user.click(screen.getByRole("link", { name: first.name }));
+    await screen.findByRole("heading", { name: first.name });
+    expect(screen.queryByRole("button", { name: "Да, отозвать" })).not.toBeInTheDocument();
   });
 
   it("reports copy failure and offers the exact URL", async () => {

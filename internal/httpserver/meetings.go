@@ -104,11 +104,7 @@ func writeMeetingError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrSlotUnavailable):
 		writeAPIError(w, r, http.StatusConflict, codeSlotUnavailable, "Selected start is unavailable")
 	case errors.As(err, &validation):
-		fields := make([]fieldErrorResponse, 0, len(validation.Fields))
-		for _, field := range validation.Fields {
-			fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
-		}
-		writeValidationError(w, r, fields)
+		writeValidationError(w, r, validation)
 	default:
 		writeInternalError(w, r)
 	}

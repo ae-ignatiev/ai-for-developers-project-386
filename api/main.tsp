@@ -332,29 +332,7 @@ model UpdateInvitationInput {
   @example(3)
   expectedRevision: int32;
 
-  @doc("Internal Owner-facing name, trimmed single-line text of 1 to 100 Unicode code points.")
-  @example("Подбор времени")
-  name: string;
-
-  @doc("Optional public multiline description of up to 250 Unicode code points.")
-  @example("Короткое описание")
-  description?: string;
-
-  @doc("Nonempty unique positive fixed durations that are multiples of the start grid.")
-  @example(#[30, 60])
-  durationsMinutes: int32[];
-
-  @doc("Nonempty subset of supported formats; exactly one or both formats.")
-  @example(#[Format.offline, Format.online])
-  formats: Format[];
-
-  @doc("Optional default offline location; allowed only when offline format is offered.")
-  @example("Офис")
-  defaultOfflineLocation?: string;
-
-  @doc("Canonical E.164 Owner phone; required only when online format is offered.")
-  @example("+79991234567")
-  ownerPhone?: string;
+  ...CreateInvitationInput;
 }
 
 @doc("Owner-visible Invitation including internal identity and audit timestamps.")

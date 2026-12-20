@@ -32,6 +32,16 @@ test("Owner creates an Invitation, copies its link, and Wisher opens public deta
   await expect(page).toHaveURL(/\/owner\/invitations\/[^/]+$/);
   await expect(page.getByRole("heading", { name: "Приглашение", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name })).toBeVisible();
+  const selected = page.getByRole("link", { name, exact: true });
+  if (test.info().project.name === "desktop-chromium") {
+    await expect(selected).toHaveAttribute("aria-current", "page");
+    const listLink = await selected.boundingBox();
+    const detail = await page.getByRole("heading", { name }).boundingBox();
+    expect(listLink && detail && listLink.x + listLink.width <= detail.x).toBe(true);
+  } else {
+    await expect(selected).toBeHidden();
+    await expect(page.getByRole("link", { name: "← К приглашениям" })).toBeVisible();
+  }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   const origin = new URL(page.url()).origin;
@@ -267,7 +277,7 @@ test("Owner keeps booked history across edit and revoke while open Wisher forms 
   await activate(page, revoke);
   await activate(page, page.getByRole("button", { name: "Да, отозвать" }));
 
-  await expect(page.getByText("Отозвано", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article").getByText("Отозвано", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: editedName })).toBeFocused();
   await expect(page.getByRole("status").filter({ hasText: "Приглашение отозвано:" })).toBeVisible();
   await expect(

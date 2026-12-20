@@ -111,6 +111,7 @@ func TestPublicAvailabilityQueryIsStrict(t *testing.T) {
 		{"missing duration", "?date=2026-12-22"},
 		{"empty query", ""},
 		{"extra parameter", "?date=2026-12-22&durationMinutes=60&reason=why"},
+		{"malformed escape", "?date=2026-12-22&durationMinutes=60&extra=%ZZ"},
 		{"duplicate date", "?date=2026-12-22&date=2026-12-23&durationMinutes=60"},
 		{"duplicate duration", "?date=2026-12-22&durationMinutes=60&durationMinutes=30"},
 		{"short date", "?date=2026-12-4&durationMinutes=60"},

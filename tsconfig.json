@@ -15,5 +15,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node"]
   },
-  "include": ["web/src", "vite.config.ts"]
+  "include": ["web/src", "web/e2e", "vite.config.ts", "playwright.config.ts"]
 }

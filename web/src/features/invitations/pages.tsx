@@ -76,14 +76,15 @@ function RetryState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
-export function InvitationsPage() {
+export function InvitationsPage({ selectedId }: { selectedId?: string }) {
+  const Heading = selectedId ? "h2" : "h1";
   const query = useInvitations();
   return (
-    <section className="space-y-6">
+    <section aria-label="Список приглашений" className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 tabIndex={-1} className="text-3xl font-semibold">
+        <Heading tabIndex={-1} className="text-3xl font-semibold">
           Приглашения
-        </h1>
+        </Heading>
         <Button asChild>
           <Link to="/owner/invitations/new">Создать приглашение</Link>
         </Button>
@@ -106,7 +107,8 @@ export function InvitationsPage() {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Link
-                  className="font-medium underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  aria-current={invitation.id === selectedId ? "page" : undefined}
+                  className="break-all font-medium underline aria-[current=page]:font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   to={`/owner/invitations/${invitation.id}`}
                 >
                   {invitation.name}
@@ -116,7 +118,7 @@ export function InvitationsPage() {
               <p className="text-sm text-muted-foreground">
                 {formatList(invitation.formats)} · {durationsLabel(invitation.durationsMinutes)}
               </p>
-              {invitation.status === "active" ? (
+              {!selectedId && invitation.status === "active" ? (
                 <CopyInvitationLink
                   publicPath={invitation.publicPath}
                   label={`Скопировать ссылку для «${invitation.name}»`}
@@ -136,36 +138,41 @@ export function InvitationDetailPage() {
   const notFound = query.error instanceof ApiError && query.error.status === 404;
 
   return (
-    <section className="space-y-6">
-      <div className="space-y-3">
-        <Link
-          className="text-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          to="/owner/invitations"
-        >
-          ← К приглашениям
-        </Link>
-        <h1 tabIndex={-1} className="text-3xl font-semibold">
-          Приглашение
-        </h1>
+    <div className="lg:grid lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
+      <div className="hidden lg:block">
+        <InvitationsPage selectedId={id} />
       </div>
-      {query.isPending ? (
-        <LoadingState>Загрузка приглашения…</LoadingState>
-      ) : query.isError ? (
-        notFound ? (
-          <p className="text-muted-foreground">Приглашение не найдено.</p>
+      <section className="space-y-6">
+        <div className="space-y-3">
+          <Link
+            className="text-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            to="/owner/invitations"
+          >
+            ← К приглашениям
+          </Link>
+          <h1 tabIndex={-1} className="text-3xl font-semibold">
+            Приглашение
+          </h1>
+        </div>
+        {query.isPending ? (
+          <LoadingState>Загрузка приглашения…</LoadingState>
+        ) : query.isError ? (
+          notFound ? (
+            <p className="text-muted-foreground">Приглашение не найдено.</p>
+          ) : (
+            <RetryState
+              message="Не удалось загрузить приглашение."
+              onRetry={() => void query.refetch()}
+            />
+          )
         ) : (
-          <RetryState
-            message="Не удалось загрузить приглашение."
-            onRetry={() => void query.refetch()}
-          />
-        )
-      ) : (
-        <>
-          <InvitationDetails invitation={query.data} />
-          <InvitationHistory invitationId={query.data.id} />
-        </>
-      )}
-    </section>
+          <>
+            <InvitationDetails key={id} invitation={query.data} />
+            <InvitationHistory invitationId={query.data.id} />
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -463,7 +470,7 @@ function PublicInvitationFlow({ token }: { token: string }) {
             refreshingInvitation={query.isFetching}
           />
         </>
-      ) : query.isPending ? (
+      ) : query.isPending || (query.isSuccess && !query.isFetchedAfterMount) ? (
         <LoadingState>Загружаем приглашение…</LoadingState>
       ) : query.isError ? (
         <RetryState

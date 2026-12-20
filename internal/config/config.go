@@ -4,6 +4,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -87,9 +88,7 @@ func Parse(r io.Reader) (Config, error) {
 	if _, ok := fields["workingHours"]; ok {
 		c.WorkingHours = make(map[string][]Interval)
 	}
-	dec := json.NewDecoder(strings.NewReader(string(data)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
+	if err := jsonv2.Unmarshal(data, &c, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return Config{}, fmt.Errorf("config JSON: %w", err)
 	}
 	if err := c.validate(); err != nil {

@@ -206,7 +206,7 @@ func TestOwnerInvitationOptionalFieldsAreOmitted(t *testing.T) {
 func TestValidationEnvelopeHTTP(t *testing.T) {
 	t.Parallel()
 	handler := testHandler(testStore(t))
-	bodyIn := `{"name":"   ","description":"` + strings.Repeat("ж", 251) + `","durationsMinutes":[0,20,30,30],"formats":["online"],"ownerPhone":"8-999"}`
+	bodyIn := `{"name":"   ","description":"` + strings.Repeat("ж", 251) + `","durationsMinutes":[0,16,16,30,30],"formats":["online"],"ownerPhone":"8-999"}`
 	response, body := request(t, handler, http.MethodPost, "/api/owner/invitations", bodyIn, "application/json")
 	if response.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, body = %s", response.StatusCode, body)
@@ -233,7 +233,9 @@ func TestValidationEnvelopeHTTP(t *testing.T) {
 		{"/description", "too_long"},
 		{"/durationsMinutes/0", "out_of_range"},
 		{"/durationsMinutes/1", "invalid"},
-		{"/durationsMinutes/3", "duplicate"},
+		{"/durationsMinutes/2", "duplicate"},
+		{"/durationsMinutes/2", "invalid"},
+		{"/durationsMinutes/4", "duplicate"},
 		{"/name", "required"},
 		{"/ownerPhone", "invalid"},
 	}
@@ -268,6 +270,7 @@ func TestStrictTransportHTTP(t *testing.T) {
 		{"trailing data", valid + ` {}`, "application/json", 400, "bad_request", true},
 		{"unknown field", strings.TrimSuffix(valid, "}") + `,"mystery":1}`, "application/json", 400, "bad_request", true},
 		{"duplicate field", strings.TrimSuffix(valid, "}") + `,"name":"again"}`, "application/json", 400, "bad_request", true},
+		{"duration exceeds int32", `{"name":"x","durationsMinutes":[2147483655],"formats":["offline"]}`, "application/json", 400, "bad_request", true},
 		{"explicit null field", `{"name":null,"durationsMinutes":[30],"formats":["offline"]}`, "application/json", 400, "bad_request", true},
 		{"null in array", `{"name":"x","durationsMinutes":[null],"formats":["offline"]}`, "application/json", 400, "bad_request", true},
 		{"wrong field type", `{"name":1,"durationsMinutes":[30],"formats":["offline"]}`, "application/json", 400, "bad_request", true},
