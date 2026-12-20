@@ -1,40 +1,127 @@
-import { Button } from "@/components/ui/button";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { createQueryClient } from "./api/query";
+import {
+  CreateInvitationPage,
+  InvitationDetailPage,
+  InvitationsPage,
+  PublicInvitationPage,
+} from "./features/invitations/pages";
+import { EditInvitationPage } from "./features/invitations/editor";
+import { CalendarPage, DashboardPage } from "./features/owner-schedule/pages";
 
-function App() {
+function OwnerLayout() {
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.querySelector("h1")?.focus();
+  }, [pathname]);
+
   return (
-    <div className="min-h-svh overflow-hidden bg-background text-foreground">
-      <header className="mx-auto w-full max-w-7xl px-6 py-7 sm:px-10 sm:py-9">
-        <div className="inline-flex items-center gap-3 rounded-full border border-primary/10 bg-white/60 py-2 pr-5 pl-2 shadow-xs">
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-          >
-            Р
-          </span>
-          <span className="text-base font-semibold tracking-tight">Регистратура</span>
-        </div>
-      </header>
-
-      <main className="mx-auto flex min-h-[calc(100svh-7.5rem)] w-full max-w-4xl flex-col items-center justify-center px-6 pt-8 pb-32 text-center sm:px-10 sm:pb-40">
-        <p className="text-sm font-medium tracking-[0.12em] text-primary uppercase">
-          Простая запись на встречи
-        </p>
-        <h1 className="mt-5 max-w-3xl text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance sm:text-6xl">
-          Встреча начинается с удобного времени
-        </h1>
-        <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground text-pretty sm:text-lg">
-          Выберите свободный день и подходящий слот — запись на встречу займёт всего пару минут.
-        </p>
-        <Button
-          type="button"
-          size="lg"
-          className="mt-9 h-12 rounded-full px-8 text-base font-semibold shadow-lg shadow-primary/15 hover:shadow-xl hover:shadow-primary/20"
+    <div className="min-h-svh bg-background text-foreground md:grid md:grid-cols-[15rem_1fr]">
+      <header className="border-b p-6 md:border-r md:border-b-0">
+        <Link
+          className="font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          to="/owner"
         >
-          Создать встречу
-        </Button>
+          Регистратура
+        </Link>
+        <nav aria-label="Кабинет владельца" className="mt-6 flex gap-4 md:flex-col">
+          {[
+            ["/owner", "Главная"],
+            ["/owner/calendar", "Календарь"],
+            ["/owner/invitations", "Приглашения"],
+          ].map(([to, label]) => (
+            <NavLink
+              key={to}
+              end={to === "/owner"}
+              className={({ isActive }) =>
+                `rounded-md px-3 py-2 focus-visible:outline-2 focus-visible:outline-primary ${isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`
+              }
+              to={to}
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      <main ref={main} className="min-w-0 p-6 md:p-10">
+        <Outlet />
       </main>
     </div>
   );
 }
 
-export default App;
+function Page({ title }: { title: string }) {
+  return (
+    <h1 tabIndex={-1} className="text-3xl font-semibold">
+      {title}
+    </h1>
+  );
+}
+
+function NotFound({ insideOwner = false }: { insideOwner?: boolean }) {
+  const Container = insideOwner ? "section" : "main";
+  return (
+    <Container className="p-8">
+      <Page title="Страница не найдена" />
+      <Link
+        className="mt-6 inline-block underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        to="/owner"
+      >
+        На главную
+      </Link>
+    </Container>
+  );
+}
+
+function Home() {
+  const [status, setStatus] = useState("Проверяем доступность сервиса");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/healthz", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Health check failed");
+        setStatus("Сервис доступен");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus("Сервис недоступен");
+      });
+    return () => controller.abort();
+  }, []);
+  return (
+    <main className="p-8">
+      <Page title="Регистратура" />
+      <output className="mt-4 block">{status}</output>
+      <Link
+        className="mt-4 inline-block underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        to="/owner"
+      >
+        Кабинет владельца
+      </Link>
+    </main>
+  );
+}
+
+export default function App() {
+  const [queryClient] = useState(createQueryClient);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/owner" element={<OwnerLayout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="calendar" element={<CalendarPage />} />
+          <Route path="invitations" element={<InvitationsPage />} />
+          <Route path="invitations/new" element={<CreateInvitationPage />} />
+          <Route path="invitations/:id/edit" element={<EditInvitationPage />} />
+          <Route path="invitations/:id" element={<InvitationDetailPage />} />
+          <Route path="*" element={<NotFound insideOwner />} />
+        </Route>
+        <Route path="/i/:token" element={<PublicInvitationPage />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </QueryClientProvider>
+  );
+}

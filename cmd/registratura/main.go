@@ -6,12 +6,19 @@ import (
 	"net/http"
 	"os"
 	"time"
+	_ "time/tzdata"
 
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/config"
 	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/httpserver"
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/memory"
 	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/webui"
 )
 
 func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
 	frontend, err := webui.Files()
 	if err != nil {
 		log.Fatal(err)
@@ -22,7 +29,7 @@ func main() {
 	}
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           httpserver.New(frontend),
+		Handler:           httpserver.New(frontend, memory.New(cfg)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

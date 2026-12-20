@@ -99,10 +99,22 @@ own configuration when run.
 
 The upstream catalog has no verified recommendation for container-image
 scanning or image-layer efficiency. No tool from its **Under review** list
-has been installed. Release-relevant commits on `main` must follow
+has been installed.
+
+## Commit-message convention
+
+Commit messages reference the ticket they implement, e.g.
+`feat: add booking wizard (#14)`. The `commit-msg` hook (`hk.pkl`) runs
+`scripts/check-commit-msg.sh` to enforce it on every commit; the message must
+contain a `#<number>` reference. First-line parsing and the git-path resolution
+handle linked worktrees. To disable the enforced check, remove the
+`ticket-reference` step from the `commit-msg` hook — but keep the ticket
+reference in commit messages regardless, and update this section to match.
+
+Release-relevant commits on `main` must follow
 [Conventional Commits](https://www.conventionalcommits.org/) so Release Please
-can determine version bumps and generate release notes. The commit hook does
-not enforce this convention.
+can determine version bumps and generate release notes. The hook checks the
+ticket reference but does not enforce Conventional Commits.
 
 ## Exceptions and CI enforcement
 

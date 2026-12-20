@@ -72,6 +72,16 @@ local all = (fast) {
     ["frontend-build"] {
         check = "npm run lint && npm run format:check && npm run typespec:check && npm run build"
     }
+    ["frontend-tests"] {
+        depends = List("frontend-build")
+        check = "npm test"
+    }
+    ["browser-tests"] {
+        // Playwright rebuilds the embedded SPA; wait until every
+        // Go step that reads the embedded files has finished.
+        depends = List("frontend-build", "go", "go-vulnerabilities")
+        check = "npm run test:e2e"
+    }
     ["go"] {
         depends = List("frontend-build")
         check = "go mod tidy -diff && golangci-lint config verify && golangci-lint run --issues-exit-code=1 ./... && go test -race ./..."
@@ -102,6 +112,16 @@ hooks {
     ["pre-push"] {
         steps {
             ["check"] { check = "mise run check" }
+        }
+    }
+    ["commit-msg"] {
+        // Enforce the ticket-reference convention on commit messages. Linux and
+        // macOS resolve the message file the same way; git commands run from the
+        // repo root that hk uses as the hook working directory.
+        steps {
+            ["ticket-reference"] {
+                check = "bash scripts/check-commit-msg.sh \"$(git rev-parse --git-path COMMIT_EDITMSG)\""
+            }
         }
     }
     ["check"] {
