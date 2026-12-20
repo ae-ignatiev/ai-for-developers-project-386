@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/ae-ignatiev/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+
+### Features
+
+* add invitation-based meeting booking ([c7cd669](https://github.com/ae-ignatiev/ai-for-developers-project-386/commit/c7cd66940e2bae560036178213c0a126c449b136))
+
 ## 0.1.0 (2026-12-20)
 
 
