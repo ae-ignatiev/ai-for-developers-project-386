@@ -98,6 +98,8 @@ func TestDefaultsAndOverrides(t *testing.T) {
 func TestInvalidConfig(t *testing.T) {
 	tests := []string{
 		`null`, `[]`,
+		`{"WorkingHours":{}}`, `{"workingHours":{"monday":[{"Start":"09:00","end":"10:00"}]}}`,
+		`{"stopSlots":[{"date":"2026-12-18","start":"09:00","start":"09:15","end":"10:00"}]}`,
 		`{"bookingWindowDays":null}`, `{"workingHours":{"monday":null}}`,
 		`{"stopSlots":[null]}`, `{"ownerTimeZone":4}`, `{"bookingWindowDays":1.5}`,
 		`{"bookingWindowDays":0}`, `{"locationMaxCodePoints":0}`, `{"startGridMinutes":7}`,

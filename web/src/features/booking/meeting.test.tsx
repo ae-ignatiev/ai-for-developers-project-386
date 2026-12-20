@@ -35,8 +35,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function openPublicPage() {
-  const queryClient = createQueryClient({ retryDelay: 0 });
+function openPublicPage(queryClient = createQueryClient({ retryDelay: 0 })) {
   const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/i/secret-token"]}>
@@ -48,6 +47,58 @@ function openPublicPage() {
   );
   return { ...view, queryClient };
 }
+
+const unavailableCases = [
+  { status: 404, code: "invitation_not_found", heading: "Приглашение не найдено" },
+  { status: 410, code: "invitation_revoked", heading: "Приглашение отозвано" },
+] as const;
+
+it.each(unavailableCases)(
+  "withholds cached terms while a revisit waits for $status",
+  async ({ status, code, heading }) => {
+    const first = openPublicPage();
+    await screen.findByText("Короткое описание");
+    first.unmount();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(publicPath, async () => {
+        await pending;
+        return HttpResponse.json(errorEnvelope(code), { status });
+      }),
+    );
+    openPublicPage(first.queryClient);
+    try {
+      expect(screen.queryByText("Короткое описание")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Выбрать время" })).not.toBeInTheDocument();
+    } finally {
+      release();
+    }
+    expect(await screen.findByRole("heading", { name: heading })).toBeVisible();
+  },
+);
+
+it.each(unavailableCases)(
+  "discards the open wizard when availability returns $status",
+  async ({ status, code, heading }) => {
+    server.use(
+      http.get(`${publicPath}/availability`, () =>
+        HttpResponse.json(errorEnvelope(code), { status }),
+      ),
+    );
+    openPublicPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Выбрать время" }));
+    await user.click(screen.getByRole("button", { name: "30 минут" }));
+    await user.click(screen.getByRole("button", { name: "Продолжить" }));
+    await user.click(screen.getByRole("button", { name: /21 декабря/ }));
+    expect(await screen.findByRole("heading", { name: heading })).toHaveFocus();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Короткое описание")).not.toBeInTheDocument();
+  },
+);
 
 function freeStarts(starts: string[]) {
   return HttpResponse.json<components["schemas"]["PublicAvailability"]>({

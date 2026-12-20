@@ -90,12 +90,14 @@ func TestGetPublicAvailabilityReflectsEditedDurations(t *testing.T) {
 	t.Parallel()
 	storeUnderTest, created := newAvailabilityStore(t)
 	updated, err := storeUnderTest.UpdateInvitation(created.ID, domain.UpdateInvitationInput{
-		ExpectedRevision:       created.Revision,
-		Name:                   created.Name,
-		DurationsMinutes:       []int{600}, // Longer than the default nine-hour workday.
-		Formats:                created.Formats,
-		DefaultOfflineLocation: created.DefaultOfflineLocation,
-		OwnerPhone:             created.OwnerPhone,
+		ExpectedRevision: created.Revision,
+		InvitationParameters: domain.InvitationParameters{
+			Name:                   created.Name,
+			DurationsMinutes:       []int{600}, // Longer than the default nine-hour workday.
+			Formats:                created.Formats,
+			DefaultOfflineLocation: created.DefaultOfflineLocation,
+			OwnerPhone:             created.OwnerPhone,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

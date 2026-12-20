@@ -173,8 +173,13 @@ func TestMeetingCreateRacesWithInvitationEditAndRevoke(t *testing.T) {
 		done.Go(func() {
 			<-begin
 			_, editErr = storage.UpdateInvitation(invitation.ID, domain.UpdateInvitationInput{
-				ExpectedRevision: 1, Name: "Другой телефон", DurationsMinutes: []int{30},
-				Formats: []domain.Format{domain.FormatOnline}, OwnerPhone: strptr("+79990000004"),
+				ExpectedRevision: 1,
+				InvitationParameters: domain.InvitationParameters{
+					Name:             "Другой телефон",
+					DurationsMinutes: []int{30},
+					Formats:          []domain.Format{domain.FormatOnline},
+					OwnerPhone:       strptr("+79990000004"),
+				},
 			})
 		})
 		done.Go(func() {
@@ -281,8 +286,13 @@ func TestOfflineMeetingKeepsFinalLocationAfterInvitationEdit(t *testing.T) {
 		t.Fatalf("created Meeting: %+v, %v", meeting, err)
 	}
 	_, err = storage.UpdateInvitation(first.ID, domain.UpdateInvitationInput{
-		ExpectedRevision: 1, Name: "Обновление", DurationsMinutes: []int{30},
-		Formats: []domain.Format{domain.FormatOffline}, DefaultOfflineLocation: strptr("Другое место"),
+		ExpectedRevision: 1,
+		InvitationParameters: domain.InvitationParameters{
+			Name:                   "Обновление",
+			DurationsMinutes:       []int{30},
+			Formats:                []domain.Format{domain.FormatOffline},
+			DefaultOfflineLocation: strptr("Другое место"),
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -317,8 +327,13 @@ func TestOnlineMeetingKeepsBothPhoneSnapshotsAfterInvitationEdit(t *testing.T) {
 	}
 
 	updated, err := storage.UpdateInvitation(first.ID, domain.UpdateInvitationInput{
-		ExpectedRevision: 1, Name: "Телефонная встреча", DurationsMinutes: []int{30},
-		Formats: []domain.Format{domain.FormatOffline, domain.FormatOnline}, OwnerPhone: strptr("+79990000001"),
+		ExpectedRevision: 1,
+		InvitationParameters: domain.InvitationParameters{
+			Name:             "Телефонная встреча",
+			DurationsMinutes: []int{30},
+			Formats:          []domain.Format{domain.FormatOffline, domain.FormatOnline},
+			OwnerPhone:       strptr("+79990000001"),
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -331,8 +346,13 @@ func TestOnlineMeetingKeepsBothPhoneSnapshotsAfterInvitationEdit(t *testing.T) {
 	}
 	phone = "+79990000004"
 	updated, err = storage.UpdateInvitation(first.ID, domain.UpdateInvitationInput{
-		ExpectedRevision: updated.Revision, Name: "Новый телефон", DurationsMinutes: []int{30},
-		Formats: []domain.Format{domain.FormatOnline}, OwnerPhone: strptr("+79990000002"),
+		ExpectedRevision: updated.Revision,
+		InvitationParameters: domain.InvitationParameters{
+			Name:             "Новый телефон",
+			DurationsMinutes: []int{30},
+			Formats:          []domain.Format{domain.FormatOnline},
+			OwnerPhone:       strptr("+79990000002"),
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

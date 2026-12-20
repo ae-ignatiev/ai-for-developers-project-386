@@ -154,41 +154,41 @@ func (s *server) serveInvitationCollection(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-type createInvitationRequest struct {
-	Name                   *string  `json:"name"`
-	Description            *string  `json:"description"`
-	DurationsMinutes       []int    `json:"durationsMinutes"`
-	Formats                []string `json:"formats"`
-	DefaultOfflineLocation *string  `json:"defaultOfflineLocation"`
-	OwnerPhone             *string  `json:"ownerPhone"`
+type invitationParametersRequest struct {
+	Name                   string          `json:"name"`
+	Description            *string         `json:"description"`
+	DurationsMinutes       []int32         `json:"durationsMinutes"`
+	Formats                []domain.Format `json:"formats"`
+	DefaultOfflineLocation *string         `json:"defaultOfflineLocation"`
+	OwnerPhone             *string         `json:"ownerPhone"`
 }
 
-func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
-	var request createInvitationRequest
-	if !readJSONRequest(w, r, &request) {
-		return
+func (request invitationParametersRequest) parameters() domain.InvitationParameters {
+	durations := make([]int, len(request.DurationsMinutes))
+	for i, duration := range request.DurationsMinutes {
+		durations[i] = int(duration)
 	}
-	formats := make([]domain.Format, 0, len(request.Formats))
-	for _, format := range request.Formats {
-		formats = append(formats, domain.Format(format))
-	}
-	input := domain.CreateInvitationInput{
-		Name:                   derefString(request.Name),
+	return domain.InvitationParameters{
+		Name:                   request.Name,
 		Description:            request.Description,
-		DurationsMinutes:       request.DurationsMinutes,
-		Formats:                formats,
+		DurationsMinutes:       durations,
+		Formats:                request.Formats,
 		DefaultOfflineLocation: request.DefaultOfflineLocation,
 		OwnerPhone:             request.OwnerPhone,
 	}
+}
+
+func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
+	var request invitationParametersRequest
+	if !readJSONRequest(w, r, &request) {
+		return
+	}
+	input := request.parameters()
 	invitation, err := s.store.CreateInvitation(input)
 	if err != nil {
 		var validation *domain.ValidationError
 		if errors.As(err, &validation) {
-			fields := make([]fieldErrorResponse, 0, len(validation.Fields))
-			for _, field := range validation.Fields {
-				fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
-			}
-			writeValidationError(w, r, fields)
+			writeValidationError(w, r, validation)
 			return
 		}
 		writeInternalError(w, r)
@@ -208,13 +208,6 @@ func isJSONContentType(header string) bool {
 		}
 	}
 	return true
-}
-
-func derefString(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }
 
 func (s *server) serveInvitationDetail(w http.ResponseWriter, r *http.Request, id string) {
@@ -238,13 +231,8 @@ func (s *server) serveInvitationDetail(w http.ResponseWriter, r *http.Request, i
 }
 
 type updateInvitationRequest struct {
-	ExpectedRevision       int      `json:"expectedRevision"`
-	Name                   string   `json:"name"`
-	Description            *string  `json:"description"`
-	DurationsMinutes       []int    `json:"durationsMinutes"`
-	Formats                []string `json:"formats"`
-	DefaultOfflineLocation *string  `json:"defaultOfflineLocation"`
-	OwnerPhone             *string  `json:"ownerPhone"`
+	invitationParametersRequest
+	ExpectedRevision int32 `json:"expectedRevision"`
 }
 
 func (s *server) updateInvitation(w http.ResponseWriter, r *http.Request, id string) {
@@ -252,28 +240,15 @@ func (s *server) updateInvitation(w http.ResponseWriter, r *http.Request, id str
 	if !readJSONRequest(w, r, &request) {
 		return
 	}
-	formats := make([]domain.Format, 0, len(request.Formats))
-	for _, format := range request.Formats {
-		formats = append(formats, domain.Format(format))
-	}
 	input := domain.UpdateInvitationInput{
-		ExpectedRevision:       request.ExpectedRevision,
-		Name:                   request.Name,
-		Description:            request.Description,
-		DurationsMinutes:       request.DurationsMinutes,
-		Formats:                formats,
-		DefaultOfflineLocation: request.DefaultOfflineLocation,
-		OwnerPhone:             request.OwnerPhone,
+		ExpectedRevision:     int(request.ExpectedRevision),
+		InvitationParameters: request.parameters(),
 	}
 	invitation, err := s.store.UpdateInvitation(id, input)
 	if err != nil {
 		var validation *domain.ValidationError
 		if errors.As(err, &validation) {
-			fields := make([]fieldErrorResponse, 0, len(validation.Fields))
-			for _, field := range validation.Fields {
-				fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
-			}
-			writeValidationError(w, r, fields)
+			writeValidationError(w, r, validation)
 			return
 		}
 		switch {
@@ -350,7 +325,7 @@ func (s *server) servePublicAvailability(w http.ResponseWriter, r *http.Request,
 		writeMethodNotAllowed(w, r, "GET, HEAD")
 		return
 	}
-	date, durationMinutes, ok := parseAvailabilityQuery(r.URL.Query())
+	date, durationMinutes, ok := parseAvailabilityQuery(r.URL.RawQuery)
 	if !ok {
 		writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
 		return
@@ -366,11 +341,7 @@ func (s *server) servePublicAvailability(w http.ResponseWriter, r *http.Request,
 		case errors.Is(err, domain.ErrInvalidDate):
 			writeAPIError(w, r, http.StatusBadRequest, codeBadRequest, "Bad request")
 		case errors.As(err, &validation):
-			fields := make([]fieldErrorResponse, 0, len(validation.Fields))
-			for _, field := range validation.Fields {
-				fields = append(fields, fieldErrorResponse{Path: field.Path, Code: field.Code})
-			}
-			writeValidationError(w, r, fields)
+			writeValidationError(w, r, validation)
 		default:
 			writeInternalError(w, r)
 		}
@@ -379,8 +350,9 @@ func (s *server) servePublicAvailability(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, r, http.StatusOK, toPublicAvailabilityResponse(availability), true)
 }
 
-func parseAvailabilityQuery(values url.Values) (string, int, bool) {
-	if len(values) != 2 {
+func parseAvailabilityQuery(rawQuery string) (string, int, bool) {
+	values, err := url.ParseQuery(rawQuery)
+	if err != nil || len(values) != 2 {
 		return "", 0, false
 	}
 	dates, hasDate := values["date"]

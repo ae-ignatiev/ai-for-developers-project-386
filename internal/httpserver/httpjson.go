@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+
+	"github.com/ae-ignatiev/ai-for-developers-project-386/internal/domain"
 )
 
 const maxRequestBodyBytes = 64 * 1024
@@ -70,7 +72,11 @@ func writeInternalError(w http.ResponseWriter, r *http.Request) {
 	writeAPIError(w, r, http.StatusInternalServerError, codeInternalError, "Internal server error")
 }
 
-func writeValidationError(w http.ResponseWriter, r *http.Request, fields []fieldErrorResponse) {
+func writeValidationError(w http.ResponseWriter, r *http.Request, validation *domain.ValidationError) {
+	fields := make([]fieldErrorResponse, len(validation.Fields))
+	for i, field := range validation.Fields {
+		fields[i] = fieldErrorResponse{Path: field.Path, Code: field.Code}
+	}
 	writeJSON(w, r, http.StatusUnprocessableEntity, errorEnvelopeResponse{Error: errorDetailResponse{
 		Code:        codeValidationFailed,
 		Message:     "Request validation failed",

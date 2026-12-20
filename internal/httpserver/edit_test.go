@@ -254,6 +254,13 @@ func TestUpdateInvitationRejectsBadRequests(t *testing.T) {
 			wantCode:    "bad_request",
 		},
 		{
+			name:        "duration exceeds int32",
+			body:        `{"expectedRevision":1,"name":"x","durationsMinutes":[2147483655],"formats":["offline"]}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+			wantCode:    "bad_request",
+		},
+		{
 			name:        "explicit null",
 			body:        `{"expectedRevision":1,"name":"Имя","description":null,"durationsMinutes":[30],"formats":["offline"]}`,
 			contentType: "application/json; charset=utf-8",

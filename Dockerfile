@@ -5,7 +5,7 @@ FROM ${NODE_IMAGE} AS frontend
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
-COPY tsconfig.json vite.config.ts tspconfig.yaml ./
+COPY tsconfig.json vite.config.ts playwright.config.ts tspconfig.yaml ./
 COPY api ./api
 COPY web ./web
 COPY scripts/generate.sh ./scripts/generate.sh

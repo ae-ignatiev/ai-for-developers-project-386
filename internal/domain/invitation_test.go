@@ -84,6 +84,12 @@ func TestValidateCreateInvitationFieldRules(t *testing.T) {
 			in.OwnerPhone = strptr("+79991234567")
 			in.DefaultOfflineLocation = strptr("Офис")
 		}, limits, []domain.FieldError{{Path: "/defaultOfflineLocation", Code: "not_allowed"}}},
+		{"blank location without offline", func(in *domain.CreateInvitationInput) {
+			in.Formats = []domain.Format{domain.FormatOnline}
+			in.OwnerPhone = strptr("+79991234567")
+			in.DefaultOfflineLocation = strptr("  ")
+		}, limits, []domain.FieldError{{Path: "/defaultOfflineLocation", Code: "not_allowed"}}},
+		{"blank phone without online", func(in *domain.CreateInvitationInput) { in.OwnerPhone = strptr("") }, limits, []domain.FieldError{{Path: "/ownerPhone", Code: "not_allowed"}}},
 		{"online requires phone", func(in *domain.CreateInvitationInput) {
 			in.Formats = []domain.Format{domain.FormatOnline}
 		}, limits, []domain.FieldError{{Path: "/ownerPhone", Code: "required"}}},

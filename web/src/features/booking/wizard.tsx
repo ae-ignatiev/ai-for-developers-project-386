@@ -376,6 +376,12 @@ export function BookingWizard({
   const inFlight = useRef(false);
   useEffect(() => heading.current?.focus(), [state.stage]);
 
+  const availabilityStatus =
+    availability.error instanceof ApiError ? availability.error.status : undefined;
+  useEffect(() => {
+    if (availabilityStatus === 404 || availabilityStatus === 410)
+      onInvitationUnavailable(availabilityStatus);
+  }, [availabilityStatus, onInvitationUnavailable]);
   const error = booking.error instanceof ApiError ? booking.error.payload.error.code : undefined;
   const conflict = error === "slot_unavailable" && state.stage === "start";
   const validationFailed = booking.error instanceof ApiError && booking.error.status === 422;
@@ -432,6 +438,8 @@ export function BookingWizard({
       inFlight.current = false;
     }
   }
+
+  if (availabilityStatus === 404 || availabilityStatus === 410) return null;
 
   if (error === "invitation_stale") {
     return (

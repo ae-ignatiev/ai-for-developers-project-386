@@ -29,13 +29,15 @@ func TestStoreUpdateInvitationFullReplacementAndNoOp(t *testing.T) {
 	}
 
 	replacement := domain.UpdateInvitationInput{
-		ExpectedRevision:       created.Revision,
-		Name:                   "  Другое имя  ",
-		Description:            nil,
-		DurationsMinutes:       []int{15, 45},
-		Formats:                []domain.Format{domain.FormatOffline},
-		DefaultOfflineLocation: strptr("  Дома  "),
-		OwnerPhone:             nil,
+		ExpectedRevision: created.Revision,
+		InvitationParameters: domain.InvitationParameters{
+			Name:                   "  Другое имя  ",
+			Description:            nil,
+			DurationsMinutes:       []int{15, 45},
+			Formats:                []domain.Format{domain.FormatOffline},
+			DefaultOfflineLocation: strptr("  Дома  "),
+			OwnerPhone:             nil,
+		},
 	}
 	updated, err := storeUnderTest.UpdateInvitation(created.ID, replacement)
 	if err != nil {
@@ -106,9 +108,11 @@ func TestStoreUpdateInvitationRejectsWithoutChangingState(t *testing.T) {
 	valid := func(revision int) domain.UpdateInvitationInput {
 		return domain.UpdateInvitationInput{
 			ExpectedRevision: revision,
-			Name:             "Новое имя",
-			DurationsMinutes: []int{30},
-			Formats:          []domain.Format{domain.FormatOffline},
+			InvitationParameters: domain.InvitationParameters{
+				Name:             "Новое имя",
+				DurationsMinutes: []int{30},
+				Formats:          []domain.Format{domain.FormatOffline},
+			},
 		}
 	}
 	t.Run("invalid replacement changes nothing", func(t *testing.T) {
@@ -230,13 +234,15 @@ func TestStoreUpdateInvitationDetachesValuesAndKeepsTokenIndex(t *testing.T) {
 	}
 	description := "Описание"
 	input := domain.UpdateInvitationInput{
-		ExpectedRevision:       created.Revision,
-		Name:                   "Встреча",
-		Description:            &description,
-		DurationsMinutes:       []int{30, 60},
-		Formats:                []domain.Format{domain.FormatOffline, domain.FormatOnline},
-		DefaultOfflineLocation: strptr("Офис"),
-		OwnerPhone:             strptr("+79991234567"),
+		ExpectedRevision: created.Revision,
+		InvitationParameters: domain.InvitationParameters{
+			Name:                   "Встреча",
+			Description:            &description,
+			DurationsMinutes:       []int{30, 60},
+			Formats:                []domain.Format{domain.FormatOffline, domain.FormatOnline},
+			DefaultOfflineLocation: strptr("Офис"),
+			OwnerPhone:             strptr("+79991234567"),
+		},
 	}
 	updated, err := storeUnderTest.UpdateInvitation(created.ID, input)
 	if err != nil {
