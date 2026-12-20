@@ -32,7 +32,3 @@ Use the five default GitHub issue labels. For their meanings, see
 
 Регистратура has one booking domain. Before exploring it, follow
 [the domain guide](docs/agents/domain.md).
-
-## Additional rules
-
-Commit points to ticket this commit implements.
