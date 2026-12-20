@@ -111,6 +111,11 @@ handle linked worktrees. To disable the enforced check, remove the
 `ticket-reference` step from the `commit-msg` hook — but keep the ticket
 reference in commit messages regardless, and update this section to match.
 
+Release-relevant commits on `main` must follow
+[Conventional Commits](https://www.conventionalcommits.org/) so Release Please
+can determine version bumps and generate release notes. The hook checks the
+ticket reference but does not enforce Conventional Commits.
+
 ## Exceptions and CI enforcement
 
 Keep exceptions narrow: a specific path and rule, a reason and human approval.

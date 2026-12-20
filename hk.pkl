@@ -6,8 +6,16 @@ fail_fast = false
 local fast = new Mapping<String, Step> {
     ["markdown"] {
         glob = List("**/*.md", "**/*.markdown")
+        exclude = List("CHANGELOG.md")
         check = new Command {
             argv = List("rumdl", "check", "--no-cache", "--deny-config-warnings", "{{files}}")
+        }
+    }
+    ["release-changelog"] {
+        glob = List("CHANGELOG.md")
+        // Release Please emits two consecutive blank lines between sections.
+        check = new Command {
+            argv = List("rumdl", "check", "--no-cache", "--deny-config-warnings", "--config", "MD012.maximum = 2", "{{files}}")
         }
     }
     ["workflows"] {
