@@ -106,6 +106,16 @@ hooks {
             ["check"] { check = "mise run check" }
         }
     }
+    ["commit-msg"] {
+        // Enforce the ticket-reference convention on commit messages. Linux and
+        // macOS resolve the message file the same way; git commands run from the
+        // repo root that hk uses as the hook working directory.
+        steps {
+            ["ticket-reference"] {
+                check = "bash scripts/check-commit-msg.sh \"$(git rev-parse --git-path COMMIT_EDITMSG)\""
+            }
+        }
+    }
     ["check"] {
         steps = all
     }
