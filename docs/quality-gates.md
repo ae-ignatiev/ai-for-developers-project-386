@@ -99,7 +99,10 @@ own configuration when run.
 
 The upstream catalog has no verified recommendation for container-image
 scanning or image-layer efficiency. No tool from its **Under review** list
-has been installed. No commit-message convention is imposed.
+has been installed. Release-relevant commits on `main` must follow
+[Conventional Commits](https://www.conventionalcommits.org/) so Release Please
+can determine version bumps and generate release notes. The commit hook does
+not enforce this convention.
 
 ## Exceptions and CI enforcement
 
