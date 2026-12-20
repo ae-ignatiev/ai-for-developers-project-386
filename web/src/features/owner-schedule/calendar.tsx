@@ -134,7 +134,7 @@ export function MonthCalendar({
                   </>
                 );
                 const style =
-                  "min-h-9 w-full flex-wrap gap-0.5 px-0 aria-[current=date]:border-primary sm:gap-1";
+                  "min-h-9 w-full flex-wrap gap-0.5 px-0 transition-none aria-[current=date]:border-primary sm:gap-1";
                 return (
                   <td key={column} className="align-top">
                     {onSelectDay ? (

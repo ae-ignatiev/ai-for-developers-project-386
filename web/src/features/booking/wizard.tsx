@@ -260,7 +260,7 @@ function BookingCalendar({
                   aria-label={formatDayFull(date)}
                   onClick={() => onChange(date)}
                   className={cn(
-                    "h-11 rounded-lg border border-transparent text-sm font-medium transition",
+                    "h-11 rounded-lg border border-transparent text-sm font-medium",
                     enabled
                       ? "hover:border-primary/40 hover:bg-primary/5"
                       : "cursor-not-allowed text-muted-foreground/35",
