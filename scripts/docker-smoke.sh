@@ -34,6 +34,14 @@ node scripts/http-smoke.mjs "http://$address"
 docker rm --force "$container" >/dev/null
 container=""
 
+# Render supplies PORT at runtime, so the same image must serve on that port.
+container="$(docker run --detach --rm --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --env PORT=18080 --publish 127.0.0.1::18080 "$image")"
+address="$(docker port "$container" 18080/tcp)"
+node scripts/http-smoke.mjs "http://$address"
+docker rm --force "$container" >/dev/null
+container=""
+
 # An explicit invalid config must terminate the production process rather than
 # fall back to defaults and expose a listener.
 invalid_config="$(mktemp)"

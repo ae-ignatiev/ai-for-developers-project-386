@@ -17,8 +17,6 @@ osv-scanner = "2.7.1"
 
 [env]
 _.path = ["{{config_root}}/node_modules/.bin"]
-NODE_IMAGE_DIGEST = "sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f"
-GO_IMAGE_DIGEST = "sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
 
 [tasks.setup]
 description = "Install locked npm dependencies and repository-local Git hooks"
