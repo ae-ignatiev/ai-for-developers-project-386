@@ -1,6 +1,6 @@
-# Required arguments are supplied by mise run docker-build from mise.toml.
-ARG NODE_IMAGE
-ARG GO_IMAGE
+# Use the same pinned base images for local and Render builds.
+ARG NODE_IMAGE=node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+ARG GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 FROM ${NODE_IMAGE} AS frontend
 WORKDIR /app
 COPY package.json package-lock.json ./
