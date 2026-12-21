@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/ae-ignatiev/ai-for-developers-project-386/compare/v0.2.1...v0.2.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* configure Render MCP API key authentication ([#33](https://github.com/ae-ignatiev/ai-for-developers-project-386/issues/33)) ([27d0291](https://github.com/ae-ignatiev/ai-for-developers-project-386/commit/27d02917bcd0087d258fbcfa65fb9af66ce95526))
+
 ## [0.2.1](https://github.com/ae-ignatiev/ai-for-developers-project-386/compare/v0.2.0...v0.2.1) (2026-12-21)
 
 
