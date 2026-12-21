@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/ae-ignatiev/ai-for-developers-project-386/compare/v0.2.0...v0.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* make the Docker image deployable on Render ([#29](https://github.com/ae-ignatiev/ai-for-developers-project-386/issues/29)) ([#30](https://github.com/ae-ignatiev/ai-for-developers-project-386/issues/30)) ([3d7a7ff](https://github.com/ae-ignatiev/ai-for-developers-project-386/commit/3d7a7ff4ee6211ba689c294e0f89f65855d2146c))
+
 ## [0.2.0](https://github.com/ae-ignatiev/ai-for-developers-project-386/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 
