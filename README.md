@@ -49,6 +49,12 @@ mise run docker-build
 docker run --rm -p 127.0.0.1:8080:8080 registratura:local
 ```
 
+Чтобы запустить контейнер на другом порту, например 8888:
+
+```sh
+docker run --rm -p 127.0.0.1:8888:8888 --env PORT=8888 registratura:local
+```
+
 `mise run generate` обновляет контракт и TypeScript-типы.
 `mise run check` запускает все проверки, включая тесты Go и реальный Docker
 smoke-тест. Требуются доступ к сети для баз уязвимостей и работающий Docker.
@@ -273,3 +279,41 @@ smoke-тест. Требуются доступ к сети для баз уяз
 ## Проверки качества
 
 Настройка инструментов, Git hooks и CI: [Quality gates](docs/quality-gates.md).
+
+## Деплой
+
+Сервис развёрнут на Render.
+
+Публичная ссылка: <https://ai-for-developers-project-386-ynlp.onrender.com/>.
+
+Кабинет владельца: <https://ai-for-developers-project-386-ynlp.onrender.com/owner>.
+
+Чтобы получить ссылку для записи, создайте приглашение на вкладке
+«Приглашения» в кабинете владельца и скопируйте его ссылку.
+
+Пример: <https://ai-for-developers-project-386-ynlp.onrender.com/i/y4HAcEsGTThWuknRzo5HvoIltm_VpCe69zTWxd3v6qA>.
+
+### Подключение Render MCP
+
+В корневом [`opencode.json`](opencode.json) уже настроен сервер Render MCP
+для OpenCode. Ключ подставляется из переменной `RENDER_API_KEY` в окружении
+процесса OpenCode. Он нужен только для MCP и не требуется для запуска приложения.
+
+1. Создайте [API-ключ в настройках аккаунта Render](https://dashboard.render.com/u/settings?add-api-key)
+   с доступом к нужному рабочему пространству.
+
+2. Передайте ключ процессу OpenCode. Например, для фоновой службы на Linux:
+
+   ```bash
+   read -rs -p 'Render API key: ' RENDER_API_KEY
+   opencode service set env RENDER_API_KEY "$RENDER_API_KEY"
+   unset RENDER_API_KEY
+   opencode service restart
+   ```
+
+   Перезапуск нужен, чтобы служба получила обновлённое окружение. Сам ключ
+   не добавляйте в `opencode.json`.
+
+3. Из корня репозитория выполните `opencode mcp list` и убедитесь, что у
+   `render` статус `connected`. Затем попросите агента выбрать нужное рабочее
+   пространство Render и вывести список его сервисов.
